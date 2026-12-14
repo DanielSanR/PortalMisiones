@@ -146,8 +146,13 @@ export const FIN_DEL_ZOOM_MS = 300;
  * Destruye el mapa sin poder lanzar. `stop()` corta un paneo o un vuelo; un zoom animado YA arrancado no lo corta
  * nadie: Leaflet deja un `setTimeout` de 250 ms que, si el mapa ya se quitó, lee los paneles borrados y lanza un
  * `TypeError`. Con `zoomEnCurso` el mapa (ya fuera del documento) termina su zoom y se quita después.
+ *
+ * La rueda tampoco se corta sola: Leaflet junta los giros y hace el zoom en un `setTimeout` (unos 40 ms) que
+ * `remove()` no cancela. Si el mapa se quita en ese lapso (se cierra el diálogo justo después de girar la rueda), el
+ * zoom corre sobre un mapa sin paneles y lanza. Se cancela antes de quitarlo.
  */
 export function quitarMapa(mapa: Leaflet.Map, zoomEnCurso: boolean): void {
+  cancelarZoomDeLaRueda(mapa);
   const quitar = (): void => {
     try {
       mapa.remove();
@@ -162,6 +167,15 @@ export function quitarMapa(mapa: Leaflet.Map, zoomEnCurso: boolean): void {
   }
   if (zoomEnCurso) setTimeout(quitar, FIN_DEL_ZOOM_MS);
   else quitar();
+}
+
+/**
+ * Cancela el zoom de la rueda que Leaflet tiene pendiente. Leaflet no lo expone: guarda el temporizador en el
+ * `_timer` de su handler (`ScrollWheelZoom`, 1.9.x). Si una versión lo renombra, no hace nada y el spec lo detecta.
+ */
+export function cancelarZoomDeLaRueda(mapa: Leaflet.Map): void {
+  const rueda = (mapa as { scrollWheelZoom?: { _timer?: ReturnType<typeof setTimeout> } }).scrollWheelZoom;
+  if (rueda?._timer) clearTimeout(rueda._timer);
 }
 
 /** Botones de zoom con nombre en español (los de Leaflet dicen "Zoom in" / "Zoom out": WCAG 3.1.2). */

@@ -71,8 +71,9 @@ function decir(n: number): string {
  * - **Marcar**: clic en el mapa, arrastrar el marcador, o teclado: con el mapa enfocado las flechas lo mueven
  *   (Leaflet) y Enter marca el centro; con el marcador enfocado, las flechas lo mueven (Mayúscula: paso largo).
  *   Cada punto marcado se anuncia en una región `aria-live` que está siempre montada.
- * - **No atrapa**: la rueda hace zoom solo con el mapa enfocado; en un teléfono un dedo desplaza la pantalla
- *   (no arrastra el mapa): se acerca con los botones o con dos dedos, y se marca tocando.
+ * - **Rueda**: con el puntero sobre el mapa, la rueda acerca y aleja (lo que se espera de un mapa); para desplazar el
+ *   diálogo se usa la rueda fuera del mapa. En un teléfono un dedo desplaza la pantalla (no arrastra el mapa): se
+ *   acerca con los botones o con dos dedos, y se marca tocando.
  * - **Sin animaciones de vuelo** con `prefers-reduced-motion`. Los cambios de zoom que hace el componente (un punto
  *   escrito, un encuadre) nunca se animan; solo el paneo, cuando el zoom no cambia.
  * - **Encuadre tardío**: si la localidad llega cuando la persona ya empezó a mover el mapa (o ya hay un punto), se
@@ -168,8 +169,9 @@ export class MapaUbicacionComponent implements AfterViewInit, OnChanges, OnDestr
     const mapa = L.map(el, {
       keyboard: true,
       keyboardPanDelta: 80,
-      // La rueda solo con el mapa enfocado: si no, al desplazar el diálogo se "engancha" en el mapa.
-      scrollWheelZoom: false,
+      // La rueda sobre el mapa hace zoom, sin pedir foco antes: con el foco como condición, la rueda desplazaba el
+      // diálogo y parecía que el mapa no respondía.
+      scrollWheelZoom: true,
       // Teléfono: un dedo desplaza el diálogo; se acerca con los botones o con dos dedos.
       dragging: !L.Browser.mobile,
       zoomAnimation: this.animar,
@@ -197,8 +199,6 @@ export class MapaUbicacionComponent implements AfterViewInit, OnChanges, OnDestr
     this.seguirUbicacion();
 
     mapa.on('click', (e: Leaflet.LeafletMouseEvent) => { if (!this.soloLectura) this.marcar(e.latlng); });
-    mapa.on('focus', () => mapa.scrollWheelZoom.enable());
-    mapa.on('blur', () => mapa.scrollWheelZoom.disable());
     // El diálogo puede cambiar de ancho (abre animado, rota el teléfono): Leaflet tiene que volver a medir.
     this.observador = new ResizeObserver(() => this.mapa?.invalidateSize({ animate: false }));
     this.observador.observe(el);

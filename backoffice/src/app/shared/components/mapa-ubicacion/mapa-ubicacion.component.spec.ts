@@ -101,6 +101,37 @@ describe('MapaUbicacionComponent (Leaflet real, tiles sin red)', () => {
     expect(el().querySelector('.mapa-ubicacion__invitacion')).toBeNull();
   });
 
+  it('la rueda sobre el mapa hace zoom sin tener que enfocarlo antes (no desplaza el diálogo)', async () => {
+    await crear();
+    expect(document.activeElement).not.toBe(lienzo());
+    const caja = lienzo().getBoundingClientRect();
+    const rueda = new WheelEvent('wheel', {
+      deltaY: -120, clientX: caja.left + caja.width / 2, clientY: caja.top + caja.height / 2, bubbles: true, cancelable: true,
+    });
+    lienzo().dispatchEvent(rueda);
+    // Leaflet se queda con el evento: si no lo cancelara, la rueda desplazaría el cuerpo del diálogo.
+    expect(rueda.defaultPrevented).toBeTrue();
+  });
+
+  it('cerrar el mapa justo después de girar la rueda no lanza (el zoom pendiente se cancela)', async () => {
+    await crear();
+    const errores: unknown[] = [];
+    const alLanzar = (e: ErrorEvent): void => { errores.push(e.error); e.preventDefault(); };
+    window.addEventListener('error', alLanzar);
+    try {
+      const caja = lienzo().getBoundingClientRect();
+      lienzo().dispatchEvent(new WheelEvent('wheel', {
+        deltaY: -120, clientX: caja.left + caja.width / 2, clientY: caja.top + caja.height / 2, bubbles: true, cancelable: true,
+      }));
+      fixture.destroy();
+      // Más que la espera con la que Leaflet junta los giros de la rueda (~40 ms).
+      await new Promise((r) => setTimeout(r, 150));
+      expect(errores).toEqual([]);
+    } finally {
+      window.removeEventListener('error', alLanzar);
+    }
+  });
+
   it('con teclado: Enter sobre el mapa enfocado marca el centro', async () => {
     await crear();
     tecla(lienzo(), 'Enter');
