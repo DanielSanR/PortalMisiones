@@ -1,23 +1,16 @@
 import { Pipe, PipeTransform } from '@angular/core';
-import { AuditoriaAccion } from '@features/auditoria';
+import { nombreDeAccion } from '@pages/auditoria/auditoria-textos';
 
-const ACCION_LABELS: Record<AuditoriaAccion, string> = {
-  crear: 'Creación',
-  editar: 'Edición',
-  publicar: 'Publicación',
-  despublicar: 'Despublicación',
-  enviar_revision: 'Envío a revisión',
-  eliminar: 'Eliminación',
-};
-
-// Nombres de íconos Phosphor (sin prefijo "ph-"; ver mapeo en el pipe).
-const ACCION_ICONS: Record<AuditoriaAccion, string> = {
-  crear: 'plus-circle',
-  editar: 'pencil-simple',
-  publicar: 'cloud-arrow-up',
-  despublicar: 'eye-slash',
-  enviar_revision: 'paper-plane-tilt',
-  eliminar: 'trash',
+// Nombres de íconos Phosphor (sin prefijo "ph-").
+const ICONOS: Record<string, string> = {
+  CREATE: 'plus-circle',
+  UPDATE: 'pencil-simple',
+  DELETE: 'trash',
+  PUBLISH: 'cloud-arrow-up',
+  UNPUBLISH: 'eye-slash',
+  REJECT: 'x-circle',
+  ASSIGN: 'user-plus',
+  STATUS_CHANGE: 'arrows-clockwise',
 };
 
 /**
@@ -25,24 +18,23 @@ const ACCION_ICONS: Record<AuditoriaAccion, string> = {
  * estado (`--theme-estado-*`) para que el color diga lo mismo que en las fichas; el resto, tonos semánticos.
  * El color nunca es lo único que distingue la acción: siempre van el ícono y el texto.
  */
-const ACCION_TONOS: Record<AuditoriaAccion, string> = {
-  crear: 'success',
-  editar: 'neutral',
-  publicar: 'publicado',
-  despublicar: 'despublicado',
-  enviar_revision: 'revision',
-  eliminar: 'danger',
+const TONOS: Record<string, string> = {
+  CREATE: 'success',
+  UPDATE: 'neutral',
+  DELETE: 'danger',
+  PUBLISH: 'publicado',
+  UNPUBLISH: 'despublicado',
+  REJECT: 'rechazado',
+  ASSIGN: 'info',
+  STATUS_CHANGE: 'warning',
 };
 
-/**
- * Etiqueta / ícono / tono de una acción de auditoría. Vive en `pages/auditoria` (no en `shared`)
- * porque depende del modelo del feature: `shared` no debe importar de `@features/*`.
- */
+/** Etiqueta / ícono / tono de una acción de auditoría. Una que el front no conoce va con su código legible. */
 @Pipe({ name: 'accionLabel', standalone: true })
 export class AccionLabelPipe implements PipeTransform {
-  transform(accion: AuditoriaAccion, format: 'label' | 'icon' | 'tone' = 'label'): string {
-    if (format === 'icon') return ACCION_ICONS[accion] || 'info';
-    if (format === 'tone') return ACCION_TONOS[accion] || 'neutral';
-    return ACCION_LABELS[accion] || accion;
+  transform(accion: string, formato: 'label' | 'icon' | 'tone' = 'label'): string {
+    if (formato === 'icon') return ICONOS[accion] ?? 'info';
+    if (formato === 'tone') return TONOS[accion] ?? 'neutral';
+    return nombreDeAccion(accion);
   }
 }

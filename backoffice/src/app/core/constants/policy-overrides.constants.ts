@@ -74,6 +74,24 @@ export const ESCRIBIR_ROLES_PERMISOS_ACCESS: AccessRule = {
 };
 
 /**
+ * Auditoría (`GET /api/audit` → `hasRole('SUPERADMIN')`, backend `cd1c702`): se autoriza por ROL, no hay permiso
+ * atómico. La usan la ruta y el nav (que también alimenta el buscador de comandos).
+ */
+export const LEER_AUDITORIA_ACCESS: AccessRule = {
+  requireRoles: [UserRole.SUPERADMIN],
+};
+
+/**
+ * Feedback ciudadano (`/api/procedure-feedback`, backend `cd1c702`): leer, aprobar y rechazar exigen el ROL **y** el
+ * permiso (`hasAnyRole('SUPERADMIN', 'ADMIN_BACKOFFICE') and hasAuthority('MODERATE_FEEDBACK')`). Un rol propio con el
+ * permiso no alcanza. La usan la ruta, el nav, el buscador de comandos y las acciones de cada opinión.
+ */
+export const MODERAR_FEEDBACK_ACCESS: AccessRule = {
+  permissions: ['MODERATE_FEEDBACK'],
+  requireRoles: [UserRole.SUPERADMIN, UserRole.ADMIN_BACKOFFICE],
+};
+
+/**
  * "Adoptar trámite" (`POST /api/organism-procedure` → `CREATE_ADOPTION`). El diálogo lista las
  * plantillas activas (`GET /api/procedure-template` → `READ_PROCEDURE`) y necesita un organismo
  * (`ORGANISMO_ELEGIBLE`): el del select (`READ_ORGANISM`) o el de la sesión. Decisión P-2

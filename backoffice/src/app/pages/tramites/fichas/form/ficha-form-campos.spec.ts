@@ -14,7 +14,7 @@ function datos(ficha: FichaLocalVM | null): FichaFormData {
     ficha,
     adopcion: null,
     localidades: [],
-    ocupadas: { localidadIds: ['l-1', 'l-2'], localidadIdsDesactivadas: ['l-2'], slugs: ['slug-en-uso'] },
+    ocupadas: { localidadIds: ['l-1'], slugs: ['slug-en-uso'] },
   };
 }
 
@@ -35,12 +35,26 @@ describe('campos del formulario de ficha', () => {
       expect(form.controls.slug.valid).toBeTrue();
     });
 
-    it('en alta, la localidad que ya tiene ficha no se acepta, y dice si esa ficha está desactivada', () => {
+    it('en alta, la localidad que ya tiene una ficha activa no se acepta; las demás, sí', () => {
       contexto.datos = datos(null);
       form.controls.localidadId.setValue('l-1');
       expect(form.controls.localidadId.errors).toEqual({ localidadOcupada: true });
       form.controls.localidadId.setValue('l-2');
-      expect(form.controls.localidadId.errors).toEqual({ localidadDesactivada: true });
+      expect(form.controls.localidadId.valid).toBeTrue();
+    });
+
+    it('guardar como desactivada no choca con nadie: ni la localidad ni el slug', () => {
+      contexto.datos = datos(null);
+      form.controls.activa.setValue(false);
+      form.controls.localidadId.setValue('l-1');
+      form.controls.slug.setValue('slug-en-uso');
+      expect(form.controls.localidadId.valid).toBeTrue();
+      expect(form.controls.slug.valid).toBeTrue();
+
+      form.controls.activa.setValue(true);
+      revalidar(form, 'localidadId', 'slug');
+      expect(form.controls.localidadId.errors).toEqual({ localidadOcupada: true });
+      expect(form.controls.slug.errors).toEqual({ slugRepetido: true });
     });
 
     it('en edición la localidad no se valida contra las ocupadas: no cambia', () => {
@@ -82,7 +96,7 @@ describe('campos del formulario de ficha', () => {
       expect(form.controls.activa.valid).withContext('dejarla desactivada no duplica').toBeTrue();
     });
 
-    it('reactivar se permite si la otra ficha de la localidad también está desactivada, y no aplica en alta', () => {
+    it('reactivar se permite si la localidad no tiene otra ficha activa, y no aplica en alta', () => {
       contexto = { isEdit: true, datos: datos({ ...FICHA, localidadId: 'l-2' }) };
       form.controls.activa.setValue(true);
       expect(form.controls.activa.valid).toBeTrue();

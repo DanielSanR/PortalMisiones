@@ -6,12 +6,14 @@ import { AsignacionRolFormValue, UsuarioFormValue, UsuarioVM } from '../models/u
 /**
  * Mapea el DTO real del backend (`UserResponseDTO`) al ViewModel de la UI.
  * ⚠️ El backend NO expone `nombre`/`apellido`/`organismo` en este DTO (vienen del perfil/relaciones),
- * por eso quedan vacíos. El rol sale de `role` o, si no viene, de la primera asignación vigente; hoy
- * (G-13) los dos llegan vacíos y queda `null`: nunca se inventa un rol.
+ * por eso quedan vacíos. El rol sale de `role` (el vigente de mayor privilegio) o, si no viene, de la primera
+ * asignación vigente. El código llega sin prefijo, pero se acepta con `ROLE_`. Uno que no es canónico (creado desde
+ * Roles) va en `rolPropio`; sin ningún dato queda `null`: nunca se inventa un rol.
  */
 export function toUsuarioVM(dto: UserResponseDTO): UsuarioVM {
-  const codigo = dto.role?.code ?? dto.activeAssignments?.[0]?.code;
-  const rol = codigo ? BACKEND_TO_ENUM[`ROLE_${codigo.replace(/^ROLE_/, '')}`] ?? null : null;
+  const vigente = dto.role ?? dto.activeAssignments?.[0];
+  const codigo = vigente?.code?.replace(/^ROLE_/, '');
+  const rol = codigo ? BACKEND_TO_ENUM[`ROLE_${codigo}`] ?? null : null;
 
   return {
     id: dto.id,
@@ -19,6 +21,7 @@ export function toUsuarioVM(dto: UserResponseDTO): UsuarioVM {
     apellido: '',
     email: dto.email,
     rol,
+    rolPropio: codigo && !rol ? { codigo, nombre: vigente?.description || codigo } : null,
     organismoId: null,
     activo: dto.accountActive,
   };
@@ -33,7 +36,6 @@ export function mockUsuarioToVM(u: Usuario): UsuarioVM {
     email: u.email,
     rol: u.rol,
     organismoId: u.organismoId,
-    organismoNombre: u.organismoNombre,
     activo: u.activo,
   };
 }

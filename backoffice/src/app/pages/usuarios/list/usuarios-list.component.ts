@@ -1,9 +1,12 @@
 import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef, DestroyRef, ElementRef, inject } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
-import { BehaviorSubject, firstValueFrom, map } from 'rxjs';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { BehaviorSubject, combineLatest, firstValueFrom, map, startWith } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { SharedTableComponent, TableCellDirective, TableColumn } from '@shared/components/table';
 import { FilterTabsComponent } from '@shared/components/filter-tabs';
@@ -16,7 +19,6 @@ import { RolLabelPipe } from '@shared/pipes/rol-label.pipe';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import { PageActionsDirective } from '@shared/directives/page-actions.directive';
 import { ActivoFiltro, activoFilterTabs, filterByActivo } from '@shared/utils/list-filter.utils';
-import { ROLE_TO_SPANISH } from '@core/enums/user-role.enum';
 import { EDITAR_USUARIO_ACCESS } from '@core/constants/policy-overrides.constants';
 import { SesionUsuariosVM, UsuariosFacade, UsuarioVM } from '@features/usuarios';
 import { ListaCliente, compararPorTexto, textosDeVacio } from '@shared/utils/lista-cliente';
@@ -28,7 +30,8 @@ import { abrirFormDialog } from '@shared/utils/abrir-form-dialog';
 import { UsuarioGuardado, dialogoDeUsuario } from '../usuario-dialogo';
 import { CredencialModo, dialogoDeCredencial } from '../usuario-credencial-dialogo';
 import { errorDeAccionDeCuenta } from '../usuario-accion-error';
-import { confirmacionDeEstado, mensajeDeEliminar, ofreceCambioDePassword } from './usuario-acciones';
+import { confirmacionDeEstado, mensajeDeEliminar, ofreceCambioDePassword, ofreceGestionDeCuenta } from './usuario-acciones';
+import { FiltrosDeUsuarios, conRol, filtrosActivos, nombreDeRol, rolesDeFiltro } from './usuario-filtros';
 
 @Component({
   selector: 'app-usuarios-list',
@@ -36,7 +39,10 @@ import { confirmacionDeEstado, mensajeDeEliminar, ofreceCambioDePassword } from 
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AsyncPipe,
+    ReactiveFormsModule,
     MatButtonModule,
+    MatFormFieldModule,
+    MatSelectModule,
     MatSnackBarModule,
     SharedTableComponent,
     TableCellDirective,
@@ -64,20 +70,32 @@ export class UsuariosListComponent implements OnInit {
   /** Filtro "Todos/Activos/Inactivos" (campo real `activo` = cuenta habilitada), client-side. */
   readonly filtro$ = new BehaviorSubject<ActivoFiltro>('todos');
 
-  /** Búsqueda, filtro por estado de la cuenta, orden, paginado y estado de carga en cliente sobre `usuarios$`. */
-  readonly lista = new ListaCliente<UsuarioVM, ActivoFiltro>({
+  readonly rolCtrl = new FormControl('', { nonNullable: true });
+  private readonly rol$ = this.rolCtrl.valueChanges.pipe(startWith(this.rolCtrl.value));
+  /** Roles que aparecen en la lista. */
+  readonly roles$ = this.usuarios$.pipe(map(rolesDeFiltro));
+
+  /** Búsqueda, filtros por estado de la cuenta y por rol, orden, paginado y estado de carga en cliente sobre `usuarios$`. */
+  readonly lista = new ListaCliente<UsuarioVM, FiltrosDeUsuarios>({
     fuente$: this.usuarios$,
     cargar: () => this.facade.loadUsuarios(),
     buscarEn: (u) => [
-      u.nombre, u.apellido, `${u.nombre} ${u.apellido}`, u.email, u.organismoNombre, u.rol ? ROLE_TO_SPANISH[u.rol] : '',
+      u.nombre, u.apellido, `${u.nombre} ${u.apellido}`, u.email, nombreDeRol(u),
     ],
     comparar: compararPorTexto((usuario, columna) => this.valorDeOrden(usuario, columna)),
-    filtros$: this.filtro$,
-    filtrar: filterByActivo,
-    filtrosActivos: (filtro) => (filtro === 'todos'
-      ? []
-      : [{ clave: 'estado', etiqueta: `Cuenta: ${filtro === 'activos' ? 'Activas' : 'Inactivas'}` }]),
-    limpiarFiltros: () => this.filtro$.next('todos'),
+    filtros$: combineLatest([this.filtro$, this.rol$, this.roles$]).pipe(
+      map(([cuenta, rol, roles]): FiltrosDeUsuarios => ({ cuenta, rol, roles })),
+    ),
+    filtrar: (buscados, { cuenta, rol }) => filterByActivo(conRol(buscados, rol), cuenta),
+    filtrosActivos,
+    limpiarFiltros: () => {
+      this.filtro$.next('todos');
+      this.rolCtrl.setValue('');
+    },
+    quitarFiltro: (clave) => {
+      if (clave === 'estado') this.filtro$.next('todos');
+      if (clave === 'rol') this.rolCtrl.setValue('');
+    },
     extras: textosDeVacio(
       {
         emptyTitle: 'Todavía no hay usuarios',
@@ -86,21 +104,21 @@ export class UsuariosListComponent implements OnInit {
       },
       {
         emptyTitle: 'Sin resultados',
-        emptyMessage: 'Ningún usuario coincide con la búsqueda o el filtro aplicado.',
+        emptyMessage: 'Ningún usuario coincide con la búsqueda o los filtros aplicados.',
         emptyActionLabel: 'Limpiar filtros',
       },
     ),
     alCargar: (lista) => this.dialogo.listaLista(lista),
   });
 
-  /** Los contadores de los chips se calculan sobre lo ya buscado, para que no mientan. */
-  readonly filterTabs$ = this.lista.buscadas$.pipe(map(activoFilterTabs));
+  /** Los contadores de los chips se calculan sobre lo ya buscado y el rol elegido, para que no mientan. */
+  readonly filterTabs$ = combineLatest([this.lista.buscadas$, this.rol$])
+    .pipe(map(([buscados, rol]) => activoFilterTabs(conRol(buscados, rol))));
 
   columns: TableColumn<UsuarioVM>[] = [
     { key: 'nombre',          label: 'Usuario',   sortable: true },
     { key: 'email',           label: 'Email',     sortable: true, hideOnMobile: true },
     { key: 'rol',             label: 'Rol',       sortable: true, width: '160px' },
-    { key: 'organismoNombre', label: 'Organismo', sortable: true, hideOnMobile: true },
     { key: 'activo',          label: 'Cuenta',    sortable: true, width: '120px' },
     { key: 'acciones',        label: 'Acciones',  width: '140px' },
   ];
@@ -140,6 +158,11 @@ export class UsuariosListComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((sesion) => { this.sesion = sesion; this.cdr.markForCheck(); });
     this.lista.cargar();
+    // Un rol elegido que ya nadie tiene deja de filtrar. Con la lista vacía no: está recargando.
+    this.roles$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((roles) => {
+      const elegido = this.rolCtrl.value;
+      if (elegido && !this.lista.cargando && roles.length && !roles.some((r) => r.codigo === elegido)) this.rolCtrl.setValue('');
+    });
   }
 
   /** El CTA del estado vacío crea o limpia según por qué está vacío. */
@@ -210,13 +233,15 @@ export class UsuariosListComponent implements OnInit {
    * cuenta y, al final, el borrado definitivo (el componente agrupa las `danger` detrás de un divisor).
    * Credenciales, estado de la cuenta y borrado solo si la fuente los soporta (`accionesDeCuentaDisponibles`,
    * `borradoDefinitivoDisponible`): si no, se ocultan en vez de simular un éxito que no ocurrió en el servidor.
+   * Tampoco lo que el backend va a rechazar por el rol de la cuenta y el de quien opera (`ofreceGestionDeCuenta`).
    */
   accionesDe(usuario: UsuarioVM): RowAction[] {
     const nombre = this.nombreCompleto(usuario);
     const deCuenta = this.facade.accionesDeCuentaDisponibles;
+    const gestiona = deCuenta && ofreceGestionDeCuenta(this.sesion?.rol, usuario.rol);
     const acciones: RowAction[] = [];
 
-    if (deCuenta) {
+    if (gestiona) {
       acciones.push({
         label: 'Cambiar email',
         icon: 'envelope-simple',
@@ -240,7 +265,7 @@ export class UsuariosListComponent implements OnInit {
     // desde el panel y dejaría la sesión actual sin usuario.
     if (this.esMiCuenta(usuario)) return acciones;
 
-    if (!deCuenta) return acciones;
+    if (!gestiona) return acciones;
 
     acciones.push(
       usuario.activo
@@ -356,6 +381,7 @@ export class UsuariosListComponent implements OnInit {
       },
       aviso: exito,
       ocupado: this.lista.ocupar(usuario.id),
+      foco: { host: this.host }, // con "Activos" elegido la fila se va; si no, el foco vuelve a ella
     });
   }
 
@@ -363,8 +389,7 @@ export class UsuariosListComponent implements OnInit {
     switch (key) {
       case 'nombre':          return this.nombreCompleto(usuario);
       case 'email':           return usuario.email ?? '';
-      case 'rol':             return usuario.rol ? ROLE_TO_SPANISH[usuario.rol] ?? usuario.rol : '';
-      case 'organismoNombre': return usuario.organismoNombre ?? '';
+      case 'rol':             return nombreDeRol(usuario);
       case 'activo':          return usuario.activo ? 'Activa' : 'Inactiva';
       default:                return '';
     }

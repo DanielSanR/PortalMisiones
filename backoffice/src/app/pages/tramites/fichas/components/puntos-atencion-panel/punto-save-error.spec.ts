@@ -41,6 +41,11 @@ describe('puntoErrorGuardado: siempre un texto propio, nunca el message del back
     expect(puntoErrorGuardado(error(404), form)).toBe(textoDe(4073));
   });
 
+  it('409 4077: la ficha está desactivada', () => {
+    expect(puntoErrorGuardado(error(409, 4077), form)).toBe(textoDe(4077));
+    expect(textoDe(4077)).toContain('La ficha está desactivada');
+  });
+
   it('lo no previsto usa el texto compartido según el tipo de error; lo irreconocible, el genérico del punto', () => {
     expect(puntoErrorGuardado(error(409, 4999), form)).toBe(TEXTOS_DE_ERROR_HTTP.conflicto.formulario);
     expect(puntoErrorGuardado({ status: 0, error: null }, form)).toBe(TEXTOS_DE_ERROR_HTTP['sin-conexion'].formulario);

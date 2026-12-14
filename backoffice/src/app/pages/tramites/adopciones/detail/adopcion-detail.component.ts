@@ -23,7 +23,7 @@ import { RUTA_LISTA_ADOPCIONES } from '../adopciones.rutas';
 import {
   CONFLICTOS_ADOPCION, FALLBACK_ADOPCION, TEXTOS_ADOPCION_INEXISTENTE, esAdopcionInexistente,
 } from '../adopcion-save-error';
-import { confirmDeshabilitar } from '../adopcion-textos';
+import { AVISO_REHABILITAR, confirmDeshabilitar } from '../adopcion-textos';
 import { MembreteComponent } from '@shared/components/membrete/membrete.component';
 import { VigenciaBadgeComponent } from '../components/vigencia-badge/vigencia-badge.component';
 import { FichasDeAdopcionComponent } from '@pages/tramites/fichas/components/de-adopcion/fichas-de-adopcion.component';
@@ -32,11 +32,24 @@ import { NO_DISPONIBLE } from '@core/constants/textos.constants';
 
 type EstadoDetalle = Carga<AdopcionVM>;
 
+const CAMPOS_HABILITADO: FieldConfig[] = camposDeVigencia();
+const CAMPOS_DESHABILITADO: FieldConfig[] = [
+  ...CAMPOS_HABILITADO,
+  {
+    name: 'habilitada',
+    label: 'Habilitado',
+    type: 'checkbox',
+    aviso: (valor) => (valor ? { tono: 'alerta', texto: AVISO_REHABILITAR } : null),
+  },
+];
+
 /**
  * Detalle de un trámite del organismo (adopción, habilitada o no: `GET /{id}` devuelve las dos).
- * Datos + edición de vigencia y "habilitada" (`UPDATE_ADOPTION`, PUT total que reenvía plantilla,
- * organismo y titular tal cual) + "Deshabilitar" (`DELETE_ADOPTION`) + "Fichas por localidad"
+ * Datos + edición de la vigencia (`UPDATE_ADOPTION`, PUT total que reenvía plantilla, organismo y titular
+ * tal cual) + "Deshabilitar" (`DELETE_ADOPTION`) + "Fichas por localidad"
  * (`app-fichas-de-adopcion`, hijo con su propio facade, con `READ_VARIANT`).
+ * Deshabilitar es SIEMPRE el `DELETE`: el PUT con `enabled=false` no despublica las fichas. Por eso "Habilitado"
+ * solo está en el formulario de un trámite deshabilitado, para volver a habilitarlo.
  */
 @Component({
   selector: 'app-adopcion-detail',
@@ -62,18 +75,10 @@ export class AdopcionDetailComponent implements OnInit, PuedeTenerCambiosSinGuar
   readonly textosInexistente = TEXTOS_ADOPCION_INEXISTENTE;
   readonly rutaPlantilla = RUTA_DETALLE_PLANTILLA;
 
-  /** "Vigencia y estado": las dos fechas y "Habilitado", con el aviso de lo que implica apagarlo. */
-  readonly campos: FieldConfig[] = [
-    ...camposDeVigencia(),
-    {
-      name: 'habilitada',
-      label: 'Habilitado',
-      type: 'checkbox',
-      aviso: (valor) => (valor
-        ? null
-        : { tono: 'alerta', texto: 'Al guardar deja de listarse en Trámites del organismo y el trámite deja de verse en el portal.' }),
-    },
-  ];
+  readonly guardandoTexto = 'Se están guardando los cambios';
+
+  /** Las dos fechas y, solo si está deshabilitado, "Habilitado" (ver la cabecera). */
+  campos: FieldConfig[] = CAMPOS_HABILITADO;
   /** Valores guardados: con cada objeto nuevo el formulario vuelve a ellos y queda sin cambios. */
   inicial: Record<string, unknown> | null = null;
 
@@ -88,6 +93,8 @@ export class AdopcionDetailComponent implements OnInit, PuedeTenerCambiosSinGuar
 
   /** Adopción mostrada (la última que resolvió `estado$`): la base del PUT total. */
   private actual: AdopcionVM | null = null;
+  /** Fichas publicadas, si "Fichas por localidad" ya las leyó (`null` = no se sabe): las nombra la confirmación. */
+  publicadas: number | null = null;
   /**
    * `null` = leer del backend; una adopción = la que devolvió el último guardado (se muestra sin
    * volver a pedirla y sin pasar por "cargando").
@@ -141,13 +148,13 @@ export class AdopcionDetailComponent implements OnInit, PuedeTenerCambiosSinGuar
     const form = this.dynamicForm?.form;
     if (this.marco.guardando || !this.actual || !form) return;
     const actual = this.actual;
-    // PUT total: plantilla, organismo y titular viajan tal cual; solo cambian vigencia y habilitada.
+    // PUT total: plantilla, organismo y titular viajan tal cual; cambian la vigencia y, al rehabilitar, `habilitada`.
     // Una fecha sin tocar reenvía su hora original (`rangoDeVigencia`).
     const cambios: AdopcionFormValue = {
       plantillaId: actual.plantillaId,
       organismoId: actual.organismoId,
       organismoTitularId: actual.organismoTitularId,
-      habilitada: valor['habilitada'] !== false,
+      habilitada: actual.habilitada || valor['habilitada'] === true,
       ...rangoDeVigencia(valor, actual, {
         desde: !!form.get('vigenteDesde')?.pristine,
         hasta: !!form.get('vigenteHasta')?.pristine,
@@ -162,7 +169,7 @@ export class AdopcionDetailComponent implements OnInit, PuedeTenerCambiosSinGuar
       fallback: FALLBACK_ADOPCION,
       aviso: (guardada) => guardada.habilitada === actual.habilitada
         ? 'Cambios guardados'
-        : guardada.habilitada ? 'Trámite del organismo habilitado' : 'Trámite del organismo deshabilitado',
+        : 'Trámite del organismo habilitado',
       esAlta: false,
       // El guardado no navega: muestra lo guardado (y recarga el form con eso) sin volver a pedirlo.
       alQuedarse: (guardada) => this.fuente$.next(guardada),
@@ -174,7 +181,7 @@ export class AdopcionDetailComponent implements OnInit, PuedeTenerCambiosSinGuar
       dialog: this.dialog,
       snackBar: this.snackBar,
       destroyRef: this.destroyRef,
-      confirmacion: confirmDeshabilitar(adopcion, () => this.facade.deshabilitar(adopcion.id)),
+      confirmacion: confirmDeshabilitar(adopcion, () => this.facade.deshabilitar(adopcion.id), this.publicadas),
       aviso: 'Trámite del organismo deshabilitado',
       alConfirmar: () => {
         // El form queda limpio: salir no tiene que preguntar por cambios sin guardar.
@@ -195,10 +202,11 @@ export class AdopcionDetailComponent implements OnInit, PuedeTenerCambiosSinGuar
   private cargarEnForm(adopcion: AdopcionVM): void {
     this.actual = adopcion;
     this.marco.limpiarErrorDeGuardado();
+    this.campos = adopcion.habilitada ? CAMPOS_HABILITADO : CAMPOS_DESHABILITADO;
     this.inicial = {
       vigenteDesde: inicioDelDia(adopcion.vigenteDesde),
       vigenteHasta: adopcion.vigenteHasta ? inicioDelDia(adopcion.vigenteHasta) : null,
-      habilitada: adopcion.habilitada,
+      ...(adopcion.habilitada ? {} : { habilitada: false }),
     };
     this.cdr.markForCheck();
   }

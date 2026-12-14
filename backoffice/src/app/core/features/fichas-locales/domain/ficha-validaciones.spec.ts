@@ -1,10 +1,8 @@
 import {
-  FichasOcupadas, errorDeLocalidad, errorDeUrl, reactivacionDuplicada, slugRepetido, slugSinContenido,
+  FichasOcupadas, errorDeUrl, localidadOcupada, reactivacionDuplicada, slugRepetido, slugSinContenido,
 } from './ficha-validaciones';
 
-const OCUPADAS: FichasOcupadas = {
-  localidadIds: ['l-1', 'l-2'], localidadIdsDesactivadas: ['l-2'], slugs: ['slug-en-uso'],
-};
+const OCUPADAS: FichasOcupadas = { localidadIds: ['l-1'], slugs: ['slug-en-uso'] };
 
 describe('validaciones de la ficha', () => {
   describe('slug', () => {
@@ -55,14 +53,10 @@ describe('validaciones de la ficha', () => {
   });
 
   describe('localidad (alta)', () => {
-    it('una localidad libre o sin elegir no tiene error', () => {
-      expect(errorDeLocalidad('l-3', OCUPADAS)).toBeNull();
-      expect(errorDeLocalidad('', OCUPADAS)).toBeNull();
-    });
-
-    it('distingue la que ya tiene una ficha activa de la que tiene una desactivada', () => {
-      expect(errorDeLocalidad('l-1', OCUPADAS)).toBe('localidadOcupada');
-      expect(errorDeLocalidad('l-2', OCUPADAS)).toBe('localidadDesactivada');
+    it('está ocupada solo la que ya tiene una ficha activa', () => {
+      expect(localidadOcupada('l-1', OCUPADAS)).toBeTrue();
+      expect(localidadOcupada('l-3', OCUPADAS)).toBeFalse();
+      expect(localidadOcupada('', OCUPADAS)).toBeFalse();
     });
   });
 
@@ -71,8 +65,7 @@ describe('validaciones de la ficha', () => {
       expect(reactivacionDuplicada({ activa: false, localidadId: 'l-1' }, OCUPADAS)).toBeTrue();
     });
 
-    it('se puede si la otra ficha de la localidad también está desactivada, o si no hay otra', () => {
-      expect(reactivacionDuplicada({ activa: false, localidadId: 'l-2' }, OCUPADAS)).toBeFalse();
+    it('se puede si la localidad no tiene otra ficha activa', () => {
       expect(reactivacionDuplicada({ activa: false, localidadId: 'l-3' }, OCUPADAS)).toBeFalse();
     });
 

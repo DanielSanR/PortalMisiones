@@ -19,6 +19,8 @@ export interface VistaFicha {
   /** Slug como se va a guardar (canónico). */
   slug: string;
   activa: boolean;
+  /** Qué implica el interruptor "Ficha activa" como está ahora. */
+  ayudaActiva: string;
   recomendadosCompletos: boolean;
   recomendado: string;
 }
@@ -46,6 +48,7 @@ export function aVista(
     localidad: localidad?.nombre ?? ficha?.localidadNombre ?? '',
     slug: conservaSlug ? valor.slug : canonicalizarSlug(valor.slug),
     activa: valor.activa,
+    ayudaActiva: ayudaDeActiva(valor.activa, ficha?.estado === 'DESPUBLICADO'),
     recomendadosCompletos: recomendados.every((dato) => dato.completo),
     recomendado: textoRecomendados(recomendados),
   };
@@ -118,6 +121,18 @@ export function avisoDeNoVigente(motivo: keyof typeof MOTIVO_NO_VIGENTE, isEdit:
     + 'Mientras tanto sus fichas no se ven en el portal, aunque estén publicadas.';
 }
 
+/** Ayuda del interruptor "Ficha activa". Una despublicada ya no se ofrece, esté activa o no: solo ocupa la localidad. */
+export function ayudaDeActiva(activa: boolean, despublicada: boolean): string {
+  if (despublicada) {
+    return activa
+      ? 'Activa, ocupa la localidad: no se puede crear otra ficha de este trámite acá.'
+      : 'Desactivada, deja libre la localidad para crear otra ficha de este trámite.';
+  }
+  return activa
+    ? 'Se ofrece en esta localidad.'
+    : 'Desactivada, no se ofrece en esta localidad ni se ve en el portal.';
+}
+
 /** Texto del botón de envío: dice lo que va a pasar. */
 export function textoDeGuardar(isEdit: boolean, seDespublica: boolean): string {
   if (!isEdit) return 'Crear ficha';
@@ -133,7 +148,11 @@ export function ayudaDelPie(isEdit: boolean, seDespublica: boolean, sinCambios: 
 
 /** Aviso de éxito del guardado. Guardar normalmente no cambia el estado: si esta vez lo cambió, se dice. */
 export function textoDeGuardada(isEdit: boolean, guardada: FichaLocalVM, despublicada: boolean): string {
-  if (!isEdit) return 'Ficha creada en borrador. Cuando esté lista, enviala a revisión';
+  if (!isEdit) {
+    return guardada.activa
+      ? 'Ficha creada en borrador. Cuando esté lista, enviala a revisión'
+      : 'Ficha creada en borrador y desactivada. Para enviarla a revisión, primero reactivala desde "Editar"';
+  }
   if (despublicada) {
     return 'Cambios guardados. Como la ficha figuraba publicada y está desactivada, además se despublicó: no se ve en el portal';
   }

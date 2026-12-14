@@ -55,21 +55,6 @@ export const MOCK_DASHBOARD_HOME: DashboardHomeDTO = {
     { termino: 'boleto estudiantil',          cantidad: 398 },
   ],
 
-  // Conteos; el mapper deriva el % relativo al más consultado (100 / 74 / 61 / 47 / 34).
-  topTramites: [
-    { titulo: 'Cédula de identidad — renovación',       consultas: 8420 },
-    { titulo: 'Certificado de antecedentes penales',    consultas: 6210 },
-    { titulo: 'Licencia de conducir — renovación',      consultas: 5100 },
-    { titulo: 'Inscripción escolar',                    consultas: 3980 },
-    { titulo: 'Turno médico — especialidades',          consultas: 2870 },
-  ],
-
-  feedbackItems: [
-    { sentimiento: 'negativo', texto: 'No encontré cómo sacar turno para el hospital.',              meta: 'Turno médico · Hospital Escuela · hace 3 h' },
-    { sentimiento: 'neutral',  texto: 'El trámite estaba bien pero faltaba el teléfono de contacto.', meta: 'Certificado de antecedentes · Min. de Seguridad · hace 5 h' },
-    { sentimiento: 'positivo', texto: 'Muy claro, lo resolví en minutos.',                             meta: 'Licencia de conducir · Dirección de Tránsito · hace 1 día' },
-  ],
-
   activityItems: [
     { actor: 'M. Rodríguez', accion: 'publicó',          objeto: 'Renovación de licencia de conducir', fecha: 'hace 20 min' },
     { actor: 'L. Fernández', accion: 'envió a revisión',  objeto: 'Certificado de antecedentes',         fecha: 'hace 1 h' },

@@ -98,7 +98,7 @@ export function motivoSinAdopcion(eleccion: EleccionDeAdopcion): string | null {
 
 /** Lo leído del trámite anterior (nombres, localidades ocupadas) ya no vale: quedan solo los catálogos. */
 export function sinTramite(datos: FichaFormData): FichaFormData {
-  return { ...datos, adopcion: null, ocupadas: { ...datos.ocupadas, localidadIds: [], localidadIdsDesactivadas: [] } };
+  return { ...datos, adopcion: null, ocupadas: { ...datos.ocupadas, localidadIds: [] } };
 }
 
 /**

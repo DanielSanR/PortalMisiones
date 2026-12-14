@@ -15,9 +15,15 @@ Angular 17 standalone, sin SSR. Este archivo viaja con el subtree a GitLab; el d
    tokens `var(--theme-*)`, `@include responsive()`. Sin `::ng-deep`, `!important` ni clases de Material fuera de `shared-styles/_material.scss`.
 6. **Formularios**: dynamic form siempre (`app-dynamic-form`, o `abrirFormDialog` + `<x>-dialogo.ts`). `readonly` + `hint`, no `disabled`.
 7. **Errores**: nunca el `message` del backend; decidir por `API_CODES` con `aplicarErrorDeGuardado`, `textoDeErrorHttp`, `errorDeAccion`.
-8. **Permisos**, no roles: `accessGuard` + `data.access`, `*appHasPermission`, `RowAction.permission`.
+8. **Permisos**, no roles (salvo Roles, Permisos, Auditoría y Feedback, que el backend autoriza por rol): `accessGuard` + `data.access`, `*appHasPermission`, `RowAction.permission`.
 9. **WCAG 2.2 AA** gana sobre el diseño. Función sin backend: visible con `appUnavailable`. Textos con voseo, es-AR.
 10. **Reusar** `shared/components`, `shared/utils`, `core/utils` y las clases de `shared-styles/_components.scss` antes de crear.
+
+## Backend
+- Versión mínima: `dev` @ `cd1c702`. Con una anterior fallan el rechazo y el historial de fichas y la bandeja de feedback.
+- Fuente de cada feature: `featureOverrides` en `src/environments/`. En staging y prod van en mock `dashboard`, `auditoria` y
+  `analitica` (los dos últimos, hasta que el backend corrija sus consultas en Postgres); al pasarlos a real, sumar también el
+  `fileReplacements` de `angular.json`.
 
 ## Terminado significa
 - **`npm run check`** en verde (`check:fast` mientras trabajás; `check:static` corre en `prebuild`, también en el build de staging).

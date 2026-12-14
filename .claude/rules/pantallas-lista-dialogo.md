@@ -83,7 +83,8 @@ paths:
 - Escribir a mano el membrete (`<header class="detail-header">`) o repetir en la pantalla el ciclo `saving` / `serverError` /
   `unaVez` / `salirTrasGuardar`: son `<app-membrete>` y `formularioDePagina()`.
 - Componentes, pipes o modelos sueltos en la raíz de la sección. Lógica de dominio o llamadas HTTP en la pantalla.
-- Una lista con paginado en servidor (auditoría, feedback) sobre `ListaCliente`: es solo para listas que el backend devuelve enteras.
+- Una lista con paginado en servidor (hoy solo auditoría) sobre `ListaCliente`: es solo para listas que el backend devuelve
+  enteras (feedback incluido: el servidor filtra por estado y organismo, y el resto se resuelve en el cliente).
 
 Ejemplo canónico: `pages/etiquetas/**` (lista + `etiqueta-dialogo.ts` + `etiqueta-save-error.ts`) y sus rutas en `pages/pages.module.ts`;
 `pages/modalidades/list/` es la lista mínima sobre `ListaCliente`; `pages/tramites/fichas/list/` la que tiene más filtros.

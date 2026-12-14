@@ -1,6 +1,6 @@
-import { OrganismProcedureLocationResponseDTO } from '../models/ficha-local.dto';
+import { OrganismProcedureLocationResponseDTO, OtlVersionResponseDTO } from '../models/ficha-local.dto';
 import { FichaLocalFormValue } from '../models/ficha-local.vm';
-import { toFichaLocal, toOrganismProcedureLocationRequest } from './fichas-locales.mapper';
+import { toFichaLocal, toOrganismProcedureLocationRequest, toVersionDeFicha } from './fichas-locales.mapper';
 
 /** Response real de `dev` @ `586b670` (`toResponse`). `satisfies`: los campos de contenido quedan como `string`. */
 const DTO = {
@@ -40,7 +40,16 @@ describe('fichas-locales.mapper', () => {
         url: 'https://www.posadas.gob.ar/licencias',
         requisitos: 'DNI vigente.\nLibre deuda.',
         costos: '$25.000',
+        motivoRechazo: null,
       });
+    });
+
+    it('el motivo del rechazo solo sale con la ficha RECHAZADA: el backend lo conserva al reenviar y publicar', () => {
+      const rejectionReason = 'Faltan los costos.';
+      expect(toFichaLocal({ ...DTO, publicationStatus: 'RECHAZADO', rejectionReason }).motivoRechazo).toBe(rejectionReason);
+      for (const publicationStatus of ['BORRADOR', 'EN_REVISION', 'PUBLICADO', 'DESPUBLICADO'] as const) {
+        expect(toFichaLocal({ ...DTO, publicationStatus, rejectionReason }).motivoRechazo).toBeNull();
+      }
     });
 
     it('los textos opcionales que vienen en null quedan en null', () => {
@@ -68,6 +77,26 @@ describe('fichas-locales.mapper', () => {
 
     it('con el response completo no lleva la marca', () => {
       expect('sinContenido' in toFichaLocal(DTO)).toBeFalse();
+    });
+  });
+
+  describe('toVersionDeFicha', () => {
+    const VERSION: OtlVersionResponseDTO = {
+      id: 'v-2', versionNumber: 2, slug: 'x', url: null, requirements: null, costs: null, publicationStatus: 'RECHAZADO',
+      rejectionReason: 'Faltan los costos.', active: true, createdById: 'u-1', createdAt: '2026-12-15T01:00:00.123456',
+    };
+
+    it('mapea número, estado, fecha (las 22 h de Argentina, no la 1 del día siguiente) y motivo, sin el id de quien la creó', () => {
+      expect(toVersionDeFicha(VERSION)).toEqual({
+        id: 'v-2', numero: 2, estado: 'RECHAZADO', activa: true, fecha: new Date('2026-12-14T22:00:00.123-03:00'),
+        motivoRechazo: 'Faltan los costos.',
+      });
+    });
+
+    it('el motivo copiado a una versión posterior no se muestra, y una fecha ilegible queda en null', () => {
+      const version = toVersionDeFicha({ ...VERSION, publicationStatus: 'EN_REVISION', createdAt: 'x' });
+      expect(version.motivoRechazo).toBeNull();
+      expect(version.fecha).toBeNull();
     });
   });
 

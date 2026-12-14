@@ -1,7 +1,7 @@
 import { FichaAdopcionResumen, FichaFormData, FichaLocalVM } from '@features/fichas-locales';
 import { TEXTOS_FICHA_INEXISTENTE } from '../ficha-save-error';
 import {
-  aErrorDeCarga, aVista, avisoDeNoVigente, ayudaDelPie, esSlugHeredado, slugPrevisto, slugSugerido, textoDeGuardada, textoDeGuardar,
+  aErrorDeCarga, aVista, avisoDeNoVigente, ayudaDelPie, esSlugHeredado, slugPrevisto, slugSugerido, ayudaDeActiva, textoDeGuardada, textoDeGuardar,
 } from './ficha-form-vista';
 
 const ADOPCION: FichaAdopcionResumen = {
@@ -20,7 +20,7 @@ const DATOS: FichaFormData = {
   ficha: null,
   adopcion: ADOPCION,
   localidades: [{ id: 'l-1', nombre: 'Oberá', departamentoNombre: 'Oberá' }],
-  ocupadas: { localidadIds: [], localidadIdsDesactivadas: [], slugs: [] },
+  ocupadas: { localidadIds: [], slugs: [] },
 };
 
 const VALOR = { adopcion: '', localidadId: 'l-1', slug: 'Licencia Oberá', url: '', requisitos: '', costos: '', activa: true };
@@ -30,7 +30,7 @@ describe('vista del formulario de ficha', () => {
     it('se arma con el trámite leído, la localidad elegida y el slug como se va a guardar', () => {
       expect(aVista(VALOR, DATOS, false, false)).toEqual({
         titulo: 'Obtener la licencia de conducir', sinAdopcion: false, organismo: 'Municipalidad de Posadas',
-        localidad: 'Oberá', slug: 'licencia-obera', activa: true,
+        localidad: 'Oberá', slug: 'licencia-obera', activa: true, ayudaActiva: 'Se ofrece en esta localidad.',
         recomendadosCompletos: false, recomendado: 'Recomendado: falta requisitos, costos y url',
       });
     });
@@ -113,7 +113,17 @@ describe('vista del formulario de ficha', () => {
       expect(ayudaDelPie(true, false, false)).toBe('Guardar no cambia el estado de publicación.');
     });
 
+    it('la ayuda de "Ficha activa" no dice que una despublicada se ofrece', () => {
+      expect(ayudaDeActiva(true, false)).toBe('Se ofrece en esta localidad.');
+      expect(ayudaDeActiva(false, false)).toContain('no se ofrece en esta localidad');
+      expect(ayudaDeActiva(true, true)).toContain('ocupa la localidad');
+      expect(ayudaDeActiva(false, true)).toContain('deja libre la localidad');
+    });
+
     it('el aviso de éxito dice cómo quedó la ficha', () => {
+      const inactiva = textoDeGuardada(false, { ...FICHA, activa: false }, false);
+      expect(inactiva).toContain('en borrador y desactivada');
+      expect(inactiva).toContain('primero reactivala');
       expect(textoDeGuardada(false, FICHA, false)).toContain('Ficha creada en borrador');
       expect(textoDeGuardada(true, FICHA, true)).toContain('además se despublicó');
       expect(textoDeGuardada(true, { ...FICHA, activa: false }, false)).toBe('Cambios guardados. La ficha está desactivada');

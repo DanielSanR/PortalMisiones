@@ -1,5 +1,5 @@
 import { AccessRule } from '../models/access-rule.model';
-import { ADOPTAR_ACCESS, CREAR_ETIQUETA_ACCESS, ESCRIBIR_ROLES_PERMISOS_ACCESS } from './policy-overrides.constants';
+import { ADOPTAR_ACCESS, CREAR_ETIQUETA_ACCESS, ESCRIBIR_ROLES_PERMISOS_ACCESS, MODERAR_FEEDBACK_ACCESS } from './policy-overrides.constants';
 
 /**
  * Comando del buscador del shell: una acción a la que se llega escribiendo, sin
@@ -54,6 +54,13 @@ export const COMANDOS: Comando[] = [
     keywords: ['revision', 'publicar', 'ficha', 'localidad', 'bandeja', 'pendientes'],
     route: '/dashboard/tramites/fichas?tab=revision',
     rule: { permissions: ['READ_VARIANT', 'PUBLISH_VARIANT'], mode: 'all' },
+  },
+  {
+    label: 'Moderar opiniones',
+    icon: 'chats-circle',
+    keywords: ['feedback', 'ciudadano', 'opinion', 'comentarios', 'aprobar', 'rechazar', 'pendientes', 'bandeja'],
+    route: '/dashboard/feedback',
+    rule: MODERAR_FEEDBACK_ACCESS,
   },
   {
     label: 'Crear organismo',

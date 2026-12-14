@@ -125,13 +125,32 @@
         <p><strong>Esta ficha está publicada.</strong> Los cambios se verán en el portal al guardar.</p>
       </div>
     }
+    @if (ficha?.motivoRechazo; as motivo) {
+      <!-- Solo con la ficha RECHAZADA (lo decide el mapper). -->
+      <div class="form-aviso" role="note" data-aviso="rechazada">
+        <i class="ph ph-x-circle" aria-hidden="true"></i>
+        <div>
+          <p><strong>Esta ficha fue rechazada.</strong> Guardar no la reenvía: cuando la corrijas, enviala a revisión desde su detalle.</p>
+          <p class="fichaform-rechazo"><strong>Motivo:</strong> {{ motivo }}</p>
+        </div>
+      </div>
+    }
+    @if (ficha?.estado === 'DESPUBLICADO') {
+      <div class="form-aviso" role="note" data-aviso="despublicada">
+        <i class="ph ph-eye-slash" aria-hidden="true"></i>
+        <p>
+          <strong>Esta ficha está despublicada y no se puede volver a publicar,</strong> tampoco si la reactivás: lo que cambies acá no
+          se va a ver en el portal. Para ofrecer de nuevo el trámite en esta localidad, dejala desactivada y creá otra ficha.
+        </p>
+      </div>
+    }
     @if (seDespublicaAlGuardar) {
       <!-- Única vez que "Guardar" cambia el estado: se avisa antes (y el snackbar lo confirma después). -->
       <div class="form-aviso" role="note" data-aviso="se-despublica">
         <i class="ph ph-eye-slash" aria-hidden="true"></i>
         <p>
           <strong>Esta ficha figura como publicada, pero está desactivada.</strong>
-          Al guardar se va a despublicar, aunque no cambies nada más: usá "Guardar y despublicar".
+          Al guardar se va a despublicar (y no se puede volver a publicar), aunque no cambies nada más: usá "Guardar y despublicar".
           Si antes la reactivás con "Ficha activa", conserva su estado y vuelve a verse en el portal.
         </p>
       </div>
@@ -253,14 +272,16 @@
                         <mat-option [value]="op.id" [disabled]="!isEdit && ocupada(op.id)">
                           {{ op.nombre }}
                           <span class="fichaform-opcion__depto">
-                            · {{ op.departamentoNombre }}{{ !isEdit && ocupada(op.id) ? (ocupadaPorDesactivada(op.id) ? ' · ya tiene una ficha desactivada' : ' · ya tiene ficha') : '' }}
+                            · {{ op.departamentoNombre }}{{ !isEdit && ocupada(op.id) ? ' · ya tiene ficha' : '' }}
                           </span>
                         </mat-option>
                       }
                     </mat-select>
                     <mat-hint>{{ isEdit
                         ? 'No se puede cambiar: otra localidad es otra ficha.'
-                        : 'Las localidades que ya tienen ficha de este trámite no se pueden elegir. Si la ficha está desactivada, reactivala editándola.' }}
+                        : v.activa
+                          ? 'Las localidades que ya tienen una ficha activa de este trámite no se pueden elegir.'
+                          : 'Como la ficha se crea desactivada, podés elegir también una localidad que ya tenga otra activa.' }}
                     </mat-hint>
                     <mat-error appFormErrorMessage [control]="form.controls.localidadId" [field]="campos.localidadId"></mat-error>
                   </mat-form-field>
@@ -284,7 +305,7 @@
                              [maxlength]="maxSlug" autocomplete="off" spellcheck="false" (input)="onSlugEditado()"
                              placeholder="obtener-licencia-de-conducir-posadas">
                       <mat-hint>{{ isEdit ? 'Cambiarlo cambia la dirección pública de la ficha.' : 'Se arma solo con el trámite y la localidad; podés editarlo.' }}
-                        No puede repetirse con otra ficha.
+                        No puede repetirse con otra ficha activa, tampoco de otro organismo.
                       </mat-hint>
                       <mat-error appFormErrorMessage [control]="form.controls.slug" [field]="campos.slug"></mat-error>
                     </mat-form-field>
@@ -363,10 +384,10 @@
                   } @else if (!v.activa) {
                     <p class="form-toggle__aviso">
                       <i class="ph ph-info" aria-hidden="true"></i>
-                      Desactivada, deja de ofrecerse en esta localidad y no se ve en el portal.
+                      {{ v.ayudaActiva }}
                     </p>
                   } @else {
-                    <p>Se ofrece en esta localidad.</p>
+                    <p>{{ v.ayudaActiva }}</p>
                   }
                 </div>
               </div>
@@ -394,7 +415,7 @@
                   </span>
                 </p>
                 <div class="ficha-paneles__desplazable ficha-paneles__cuerpo">
-                  <app-puntos-atencion-panel [fichaId]="f.id" [localidad]="f.localidadNombre"></app-puntos-atencion-panel>
+                  <app-puntos-atencion-panel [fichaId]="f.id" [localidad]="f.localidadNombre" [fichaActiva]="f.activa"></app-puntos-atencion-panel>
                 </div>
               </div>
             </section>
@@ -409,6 +430,15 @@
               </header>
 
               <ul class="pasos-lista">
+                @if (!v.activa) {
+                  <li class="pasos-lista__item" data-paso="reactivar">
+                    <i class="ph ph-arrow-clockwise" aria-hidden="true"></i>
+                    <div>
+                      <p class="pasos-lista__titulo">Reactivarla</p>
+                      <p class="pasos-lista__texto">Desde "Editar". Desactivada no admite puntos de atención ni se puede enviar a revisión.</p>
+                    </div>
+                  </li>
+                }
                 <li class="pasos-lista__item">
                   <i class="ph ph-map-pin" aria-hidden="true"></i>
                   <div>

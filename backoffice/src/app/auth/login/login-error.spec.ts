@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { NoBackofficeAccessError } from '@core/errors/no-backoffice-access.error';
 import {
   LOGIN_CREDENCIALES, LOGIN_CUENTA_BLOQUEADA, LOGIN_CUENTA_DESBLOQUEADA, LOGIN_CUENTA_ELIMINADA, LOGIN_CUENTA_INACTIVA, LOGIN_INESPERADO, LOGIN_SERVIDOR_CAIDO, LOGIN_SIN_CONEXION, mensajeErrorLogin,
@@ -65,7 +65,14 @@ describe('mensajeErrorLogin', () => {
   });
 
   it('un 4xx que no se reconoce no muestra el mensaje del backend', () => {
-    expect(mensajeErrorLogin(http(429, { code: 4999, message: 'Too many requests from 10.0.0.3' }))).toBe(LOGIN_INESPERADO);
+    expect(mensajeErrorLogin(http(418, { code: 4999, message: 'Rejected from 10.0.0.3' }))).toBe(LOGIN_INESPERADO);
+  });
+
+  it('429 (límite de intentos por minuto): dice que hay que esperar, no culpa a la contraseña ni habla de bloqueo', () => {
+    const texto = mensajeErrorLogin(new HttpErrorResponse({
+      status: 429, headers: new HttpHeaders({ 'Retry-After': '37' }), error: { code: 429, message: 'Too many requests. Try again later.' },
+    }));
+    expect(texto).toBe('Hubo demasiados intentos seguidos. Esperá 37 segundos y volvé a intentar.');
   });
 
   it('401 sin mensaje cae en credenciales', () => {

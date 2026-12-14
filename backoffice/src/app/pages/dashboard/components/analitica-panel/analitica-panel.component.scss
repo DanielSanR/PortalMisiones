@@ -1,0 +1,85 @@
+@use 'shared-styles/mixins' as *;
+
+:host {
+  display: flex;
+  min-width: 0;
+
+  > app-dashboard-panel {
+    flex: 1;
+  }
+}
+
+// Recibe el foco por código al reintentar; no es un control.
+.analitica-panel {
+  border-radius: var(--theme-radius-md);
+  @include focus-ring;
+
+  &__periodo,
+  &__explicacion {
+    margin: 0;
+    font-size: var(--theme-font-caption-size);
+    line-height: var(--theme-line-height-145);
+    color: var(--theme-text-secondary);
+  }
+
+  &__periodo {
+    font-weight: var(--theme-font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__filas {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-space-gap);
+    margin: var(--theme-space-14) 0 var(--theme-space-sm);
+    padding: 0;
+    list-style: none;
+  }
+
+  &__fila {
+    display: flex;
+    flex-direction: column;
+    gap: var(--theme-space-xs);
+  }
+
+  &__dato {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--theme-space-10);
+    font-size: var(--theme-font-small-size);
+  }
+
+  // Lo que se busca lo escribe la ciudadanía: entero, aunque sea largo o no tenga espacios.
+  &__titulo {
+    min-width: 0;
+    color: var(--theme-text-primary);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  &__valor {
+    flex: none;
+    font-weight: var(--theme-font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+    color: var(--theme-text-primary);
+  }
+
+  &__detalle {
+    font-size: var(--theme-font-caption-size);
+    color: var(--theme-text-secondary);
+  }
+
+  &__barra {
+    height: 5px;
+    border-radius: var(--theme-radius-full);
+    background: var(--theme-surface-sunken);
+    overflow: hidden;
+  }
+
+  &__relleno {
+    display: block;
+    height: 100%;
+    background: var(--theme-chart-historic);
+  }
+}

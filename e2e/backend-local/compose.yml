@@ -1,0 +1,42 @@
+# Backend local para los e2e por tramo: base propia y descartable. Credenciales de juguete, solo para esta base.
+name: portal-e2e
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment: {POSTGRES_USER: e2e, POSTGRES_PASSWORD: e2e, POSTGRES_DB: portal}
+    healthcheck: {test: ["CMD-SHELL","pg_isready -U e2e -d portal"], interval: 3s, retries: 20}
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    ports: ["8027:8025"]
+  backend:
+    build: {context: ./.src}
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      PORT_SERVICE: "8080"
+      POSTGRES_URL: jdbc:postgresql://postgres:5432/portal
+      POSTGRES_USER: e2e
+      POSTGRES_PASSWORD: e2e
+      POSTGRES_DB_NAME: portal
+      JWT_SECRET_KEY: bG9jYWwtZTJlLW9ubHktc2VjcmV0LWtleS1uby1wcm9kdWN0aW9uLTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OQ==
+      JWT_EXPIRATION: "86400000"
+      ACCOUNT_TOKEN_EXPIRATION: "86400000"
+      RECAP_SITE_KEY: x
+      RECAP_SECRET_KEY: x
+      RECAP_SCORE: "0.5"
+      MAIL_HOST: mailhog
+      MAIL_PORT: "1025"
+      MAIL_DEFAULT_ENCODING: UTF-8
+      MAIL_USERNAME: x
+      MAIL_PASSWORD: x
+      MAIL_TOKEN_EXPIRATION: "3600000"
+      SUPPORT_EMAIL: soporte@example.com
+      FRONT_URL_BACKOFFICE: http://localhost:4200
+      FRONT_URL_PORTAL: http://localhost:3000
+      FRONT_URL: http://localhost:4200
+      SERVICE_API_URL: http://localhost:8080
+      DEFAULT_BUCKET: portal
+      MINIO_URL: http://minio:9000
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports: ["${E2E_BACKEND_PORT:-8081}:8080"]
+    depends_on: {postgres: {condition: service_healthy}}

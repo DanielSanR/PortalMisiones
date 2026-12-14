@@ -86,3 +86,64 @@ describe('SharedTableComponent — densidad', () => {
     expect(altoDeFila('solo-texto')).toBe(48);
   });
 });
+
+@Component({
+  standalone: true,
+  imports: [SharedTableComponent],
+  template: `
+    <app-shared-table [columns]="columnas" [data]="filas" [paginated]="true" [totalItems]="total" [pageSize]="1"
+      [pageIndex]="pagina" (pageChange)="pagina = $event.pageIndex"></app-shared-table>
+  `,
+})
+class PaginadorHost {
+  readonly columnas: TableColumn<Fila>[] = [{ key: 'nombre', label: 'Nombre' }];
+  readonly filas = FILAS;
+  total = 2;
+  pagina = 0;
+}
+
+/** El botón que se usa para paginar no puede perder el foco (WCAG 2.4.3), tampoco al llegar a un extremo. */
+describe('SharedTableComponent — foco del paginador', () => {
+  let fixture: ComponentFixture<PaginadorHost>;
+
+  const boton = (etiqueta: string): HTMLButtonElement =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(`[aria-label="${etiqueta}"]`)!;
+  const usar = (etiqueta: string): void => {
+    boton(etiqueta).focus();
+    boton(etiqueta).click();
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [PaginadorHost, NoopAnimationsModule],
+      providers: [{
+        provide: AuthTokenService,
+        useValue: { getCurrentUser$: () => of(null), can: () => true, canAccess: () => true },
+      }],
+    });
+    fixture = TestBed.createComponent(PaginadorHost);
+    document.body.appendChild(fixture.nativeElement);
+  });
+
+  afterEach(() => fixture.nativeElement.remove());
+
+  it('en la última página "siguiente" queda no disponible, con el foco, y ya no avanza', () => {
+    fixture.detectChanges();
+    usar('Página siguiente');
+    expect(fixture.componentInstance.pagina).toBe(1);
+    expect(boton('Página siguiente').getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(boton('Página siguiente'));
+    usar('Página siguiente');
+    expect(fixture.componentInstance.pagina).toBe(1);
+  });
+
+  it('con elipsis, elegir una página por su número conserva el foco en ese número', () => {
+    fixture.componentInstance.total = 20;
+    fixture.detectChanges();
+    for (const pagina of ['Página 2', 'Página 3', 'Página 4', 'Página 20', 'Página 19', 'Página 18', 'Página 1']) {
+      usar(pagina);
+      expect(document.activeElement).withContext(pagina).toBe(boton(pagina));
+    }
+  });
+});

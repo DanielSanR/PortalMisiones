@@ -34,6 +34,9 @@ const ADOPCION: AdopcionVM = {
   plantillaTitulo: 'Obtener la licencia de conducir', organismoNombre: 'Municipalidad de Posadas',
   vigente: true, estadoVigencia: 'vigente',
 };
+const DESHABILITADA: AdopcionVM = { ...ADOPCION, habilitada: false, vigente: false };
+/** Un cambio cualquiera de la vigencia. */
+const FIN = new Date(2026, 5, 30);
 
 /** Caracterización del detalle de un trámite del organismo: carga, guardado y deshabilitar. */
 describe('AdopcionDetailComponent', () => {
@@ -107,7 +110,7 @@ describe('AdopcionDetailComponent', () => {
       expect(facade.getDetalle).toHaveBeenCalledOnceWith('a-1');
       expect(el().querySelector('app-membrete')!.textContent).toContain('Obtener la licencia de conducir');
       // Sin fecha de fin el campo abre vacío (`''`); al guardar viaja `null`.
-      expect(form().getRawValue()).toEqual({ vigenteDesde: new Date(2026, 0, 10), vigenteHasta: '', habilitada: true });
+      expect(form().getRawValue()).toEqual({ vigenteDesde: new Date(2026, 0, 10), vigenteHasta: '' });
       expect(form().pristine).toBeTrue();
       expect(componente().tieneCambiosSinGuardar()).toBeFalse();
     });
@@ -186,16 +189,6 @@ describe('AdopcionDetailComponent', () => {
       expect(navigate).not.toHaveBeenCalled();
     }));
 
-    it('si el guardado deshabilita el trámite, el aviso lo dice', fakeAsync(() => {
-      facade.update.and.returnValue(of({ ...ADOPCION, habilitada: false }));
-      cambiar('habilitada', false);
-
-      enviar();
-      flush();
-
-      expect(avisos).toHaveBeenCalledOnceWith('Trámite del organismo deshabilitado', 'OK', { duration: 3000, panelClass: 'snackbar-success' });
-    }));
-
     it('mientras guarda no envía dos veces', fakeAsync(() => {
       const respuesta$ = new Subject<AdopcionVM>();
       facade.update.and.returnValue(respuesta$);
@@ -214,7 +207,7 @@ describe('AdopcionDetailComponent', () => {
 
     it('si el guardado falla muestra el motivo en el formulario, sin aviso, y deja reintentar', fakeAsync(() => {
       facade.update.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
-      cambiar('habilitada', false);
+      cambiar('vigenteHasta', FIN);
 
       enviar();
       flush();
@@ -255,7 +248,7 @@ describe('AdopcionDetailComponent', () => {
 
     it('al confirmar deshabilita, avisa y vuelve al listado sin preguntar por cambios', fakeAsync(() => {
       facade.deshabilitar.and.returnValue(of(undefined));
-      cambiar('habilitada', false);
+      cambiar('vigenteHasta', FIN);
       pedir();
 
       pulsarEnConfirmacion('Sí, deshabilitar');
@@ -266,6 +259,12 @@ describe('AdopcionDetailComponent', () => {
       expect(form().pristine).toBeTrue();
       expect(navigate).toHaveBeenCalledOnceWith(['/dashboard/tramites/adopciones']);
     }));
+
+    it('nombra cuántas fichas publicadas se despublican, si "Fichas por localidad" ya las leyó', () => {
+      componente().publicadas = 2;
+      pedir();
+      expect(document.querySelector('mat-dialog-container')!.textContent).toContain('Sus 2 fichas publicadas quedan despublicadas');
+    });
 
     it('al cancelar no deshabilita, no avisa y se queda en el detalle', fakeAsync(() => {
       pedir();
@@ -278,6 +277,7 @@ describe('AdopcionDetailComponent', () => {
       expect(navigate).not.toHaveBeenCalled();
     }));
   });
+
   describe('vigencia y estado', () => {
     const boton = (texto: string): HTMLButtonElement =>
       Array.from(el().querySelectorAll<HTMLButtonElement>('.adopdet-acciones button')).find((b) => b.textContent!.trim() === texto)!;
@@ -289,10 +289,10 @@ describe('AdopcionDetailComponent', () => {
       expect(componente().tieneCambiosSinGuardar()).toBeFalse();
     });
 
-    it('titula "Vigencia y estado" y ofrece "Descartar" y "Guardar cambios", bloqueados sin cambios', async () => {
+    it('titula "Vigencia" y ofrece "Descartar" y "Guardar cambios", bloqueados sin cambios', async () => {
       crear(of(ADOPCION));
       await asentar();
-      expect(el().querySelector('#adopdet-editar')!.textContent).toBe('Vigencia y estado');
+      expect(el().querySelector('#adopdet-editar')!.textContent).toBe('Vigencia');
       // Sin cambios ninguno es un `disabled` mudo: siguen enfocables y dicen por qué (accesibilidad.md).
       expect(boton('Descartar').getAttribute('aria-disabled')).toBe('true');
       expect(boton('Descartar').disabled).toBeFalse();
@@ -300,12 +300,11 @@ describe('AdopcionDetailComponent', () => {
         .toEqual(['No hay cambios para descartar', 'No hay cambios para guardar']);
       expect(boton('Guardar cambios').getAttribute('aria-disabled')).toBe('true');
       expect(boton('Guardar cambios').disabled).toBeFalse();
-      expect(el().querySelector('mat-slide-toggle')!.textContent).toContain('Habilitado');
     });
 
     it('con un cambio habilita los dos, y el guard de salida pregunta', () => {
       crear(of(ADOPCION));
-      cambiar('habilitada', false);
+      cambiar('vigenteHasta', FIN);
       fixture.detectChanges();
 
       expect(boton('Descartar').disabled).toBeFalse();
@@ -315,32 +314,29 @@ describe('AdopcionDetailComponent', () => {
       expect(componente().tieneCambiosSinGuardar()).toBeTrue();
     });
 
-    it('al apagar "Habilitado" avisa la consecuencia antes de guardar', async () => {
+    it('habilitada no ofrece apagarla por acá: el PUT no despublicaría sus fichas', async () => {
       crear(of(ADOPCION));
       await asentar();
-      expect(el().querySelector('.form-toggle__aviso')).toBeNull();
-
-      cambiar('habilitada', false);
-      fixture.detectChanges();
-
-      const aviso = el().querySelector('.form-toggle__aviso--alerta')!;
-      expect(aviso.textContent!.trim())
-        .toBe('Al guardar deja de listarse en Trámites del organismo y el trámite deja de verse en el portal.');
+      expect(el().querySelector('mat-slide-toggle')).toBeNull();
+      expect(form().get('habilitada')).toBeNull();
+      facade.update.and.returnValue(of(ADOPCION));
+      cambiar('vigenteHasta', FIN);
+      enviar();
+      expect(facade.update.calls.mostRecent().args[1].habilitada).toBeTrue();
     });
 
     it('"Descartar" vuelve a los valores guardados y deja el formulario sin cambios', async () => {
       crear(of(ADOPCION));
       await asentar();
-      cambiar('habilitada', false);
+      cambiar('vigenteHasta', FIN);
       fixture.detectChanges();
 
       boton('Descartar').click();
       fixture.detectChanges();
 
-      expect(form().get('habilitada')!.value).toBeTrue();
+      expect(form().get('vigenteHasta')!.value).toBeFalsy();
       expect(form().pristine).toBeTrue();
       expect(componente().tieneCambiosSinGuardar()).toBeFalse();
-      expect(el().querySelector('.form-toggle__aviso')).toBeNull();
     });
 
     it('sin cambios, "Descartar" no hace nada (ni vuelve a cargar el formulario)', async () => {
@@ -363,8 +359,8 @@ describe('AdopcionDetailComponent', () => {
       afterEach(() => el().remove());
 
       it('tras guardar y quedarse en la página, el foco sigue en "Guardar cambios" (ahora sin cambios)', async () => {
-        facade.update.and.returnValue(of({ ...ADOPCION, habilitada: false }));
-        cambiar('habilitada', false);
+        facade.update.and.returnValue(of({ ...ADOPCION, vigenteHasta: FIN }));
+        cambiar('vigenteHasta', FIN);
         const guardar = boton('Guardar cambios');
         guardar.focus();
 
@@ -379,8 +375,28 @@ describe('AdopcionDetailComponent', () => {
         expect(guardar.getAttribute('aria-disabled')).toBe('true');
       });
 
+      it('mientras guarda el foco no se pierde: no disponibles, sin `disabled` nativo', async () => {
+        const respuesta$ = new Subject<AdopcionVM>();
+        facade.update.and.returnValue(respuesta$);
+        cambiar('vigenteHasta', FIN);
+        const guardar = boton('Guardar cambios');
+        guardar.focus();
+        guardar.click();
+        fixture.detectChanges();
+
+        expect(guardar.getAttribute('aria-busy')).toBe('true');
+        expect(guardar.getAttribute('aria-disabled')).toBe('true');
+        expect(guardar.disabled).toBeFalse();
+        expect(document.activeElement).toBe(guardar);
+
+        respuesta$.next({ ...ADOPCION, vigenteHasta: FIN });
+        respuesta$.complete();
+        await asentar();
+        expect(document.activeElement).toBe(guardar);
+      });
+
       it('tras descartar, el foco queda en "Descartar" (ahora no disponible, con su motivo)', () => {
-        cambiar('habilitada', false);
+        cambiar('vigenteHasta', FIN);
         const descartar = boton('Descartar');
         descartar.focus();
 
@@ -397,7 +413,7 @@ describe('AdopcionDetailComponent', () => {
         const guardar = boton('Guardar cambios');
         guardar.focus();
 
-        cambiar('habilitada', false);
+        cambiar('vigenteHasta', FIN);
 
         expect(boton('Guardar cambios')).toBe(guardar);
         expect(document.activeElement).toBe(guardar);
@@ -405,25 +421,58 @@ describe('AdopcionDetailComponent', () => {
       });
     });
 
-    it('guardar solo "Habilitado" reenvía la vigencia con sus horas originales', fakeAsync(() => {
-      const conFin: AdopcionVM = { ...ADOPCION, vigenteHasta: new Date(2027, 0, 1, 0, 0) };
-      crear(of(conFin));
-      facade.update.and.returnValue(of({ ...conFin, habilitada: false }));
-      cambiar('habilitada', false);
-
-      enviar();
-      flush();
-
-      expect(facade.update).toHaveBeenCalledOnceWith('a-1', {
-        plantillaId: 'p-1', organismoId: 'o-1', organismoTitularId: null, habilitada: false,
-        vigenteDesde: new Date(2026, 0, 10, 8, 30), vigenteHasta: new Date(2027, 0, 1, 0, 0),
+    describe('rehabilitar', () => {
+      beforeEach(async () => {
+        crear(of(DESHABILITADA));
+        document.body.append(el());
+        await asentar();
       });
-    }));
+      afterEach(() => el().remove());
+
+      it('deshabilitada ofrece "Habilitado" apagado, sin avisar nada todavía', () => {
+        expect(el().querySelector('#adopdet-editar')!.textContent).toBe('Vigencia y estado');
+        expect(el().querySelector('mat-slide-toggle')!.textContent).toContain('Habilitado');
+        expect(form().get('habilitada')!.value).toBeFalse();
+        expect(el().querySelector('.form-toggle__aviso')).toBeNull();
+      });
+
+      it('al prenderlo avisa que las fichas despublicadas no vuelven al portal', () => {
+        cambiar('habilitada', true);
+        expect(el().querySelector('.form-toggle__aviso--alerta')!.textContent)
+          .toContain('Las fichas despublicadas no vuelven al portal');
+      });
+
+      it('guarda reenviando la vigencia con sus horas, lo dice, saca el interruptor y no pierde el foco', async () => {
+        facade.update.and.returnValue(of(ADOPCION));
+        cambiar('habilitada', true);
+        const guardar = boton('Guardar cambios');
+        guardar.focus();
+        guardar.click();
+        await asentar();
+        await asentar();
+
+        expect(facade.update).toHaveBeenCalledOnceWith('a-1', {
+          plantillaId: 'p-1', organismoId: 'o-1', organismoTitularId: null, habilitada: true,
+          vigenteDesde: new Date(2026, 0, 10, 8, 30), vigenteHasta: null,
+        });
+        expect(avisos.calls.mostRecent().args[0]).toBe('Trámite del organismo habilitado');
+        expect(el().querySelector('mat-slide-toggle')).toBeNull();
+        expect(form().pristine).toBeTrue();
+        expect(document.activeElement).toBe(boton('Guardar cambios'));
+      });
+
+      it('cambiar solo las fechas la deja deshabilitada', () => {
+        facade.update.and.returnValue(of(DESHABILITADA));
+        cambiar('vigenteHasta', FIN);
+        enviar();
+        expect(facade.update.calls.mostRecent().args[1].habilitada).toBeFalse();
+      });
+    });
 
     it('el solapamiento (4080) se cuenta en el formulario con texto propio', fakeAsync(() => {
       crear(of(ADOPCION));
       facade.update.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 4080, message: 'crudo' } })));
-      cambiar('habilitada', false);
+      cambiar('vigenteHasta', FIN);
 
       enviar();
       flush();
@@ -439,7 +488,7 @@ describe('AdopcionDetailComponent', () => {
       crear(of(ADOPCION));
       const respuesta$ = new Subject<AdopcionVM>();
       facade.update.and.returnValue(respuesta$);
-      cambiar('habilitada', false);
+      cambiar('vigenteHasta', FIN);
 
       enviar();
       tick();

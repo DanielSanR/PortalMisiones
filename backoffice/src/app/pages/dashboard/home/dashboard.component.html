@@ -1,4 +1,28 @@
-<!-- Datos de los widgets vía DashboardFacade (hoy mock). VM de pantalla: cargando / listo / error. -->
+<!-- Métricas con endpoint (AnaliticaFacade): cada panel carga lo suyo, aparte de los datos de ejemplo de abajo. -->
+<section class="dashboard-band" *appHasPermission="'VIEW_ANALYTICS'">
+  <div class="dashboard-band__header">
+    <h2 class="dashboard-band__title">Actividad de la ciudadanía en el portal</h2>
+  </div>
+  @if (alcanceDesconocido$ | async) {
+    <div class="dashboard-state state-panel" role="alert">
+      <span class="state-panel__icon state-panel__icon--error" aria-hidden="true"><i class="ph ph-warning"></i></span>
+      <p class="state-panel__title">No pudimos confirmar a qué organismo pertenece tu cuenta</p>
+      <p class="state-panel__text">Por eso no pedimos estas métricas. Cerrá la sesión y volvé a entrar; si sigue, avisá a Soporte.</p>
+      <button type="button" mat-stroked-button color="primary" class="state-panel__cta" (click)="cerrarSesion()">
+        <i class="ph ph-sign-out" aria-hidden="true"></i>Cerrar sesión
+      </button>
+    </div>
+  } @else {
+    <div class="dashboard-band__row">
+      @for (panel of panelesDeAnalitica; track panel.titulo) {
+        <app-analitica-panel [panel]="panel"></app-analitica-panel>
+      }
+    </div>
+  }
+</section>
+
+<!-- Sin endpoint: datos de ejemplo vía DashboardFacade. VM de pantalla: cargando / listo / error. -->
+<div #ejemplos class="dashboard-ejemplos" role="group" tabindex="-1" aria-label="Paneles con datos de ejemplo">
 @if (vm$ | async; as vm) {
   @switch (vm.estado) {
     @case ('cargando') {
@@ -14,7 +38,7 @@
           <i class="ph ph-cloud-slash"></i>
         </span>
         <span class="state-panel__title">No pudimos cargar el inicio</span>
-        <span class="state-panel__text">Revisá tu conexión e intentá de nuevo. Si sigue, avisá a Gobierno Inteligente.</span>
+        <span class="state-panel__text">Revisá tu conexión e intentá de nuevo. Si sigue, avisá a Soporte.</span>
         <button type="button" mat-stroked-button color="primary" class="state-panel__cta" (click)="reintentar()">
           <i class="ph ph-arrow-clockwise" aria-hidden="true"></i>Reintentar
         </button>
@@ -28,18 +52,18 @@
           <section class="dashboard-band">
             <div class="dashboard-band__header">
               <h2 class="dashboard-band__title">Núcleo operativo</h2>
-              <app-example-data-pill></app-example-data-pill>
             </div>
 
             @if (vm.widgets.queue) {
               <app-dashboard-panel
+                  [deEjemplo]="true"
                   icon="tray"
                   title="Cola de revisión"
                   [badgeCount]="home.queueItems.length"
                   actionLabel="Abrir bandeja"
-                  actionReason="Se habilita cuando el módulo de trámites esté activo"
+                  actionReason="Todavía no tenemos desde cuándo espera cada ficha ni su plazo de revisión"
                   variant="rows"
-                  gateSource="Trámites · sin controller"
+                  gateSource="Falta: desde cuándo espera cada ficha y su plazo"
                   gatePermission="READ_PROCEDURE">
                 <div>
                   @for (item of home.queueItems; track item.titulo) {
@@ -50,7 +74,7 @@
                       </div>
                       <span class="dashboard-sla" [attr.data-level]="item.slaLevel">{{ item.slaLabel }}</span>
                       <button type="button" class="dashboard-row-btn"
-                          appUnavailable="Se habilita cuando el módulo de trámites esté activo">Revisar</button>
+                          appUnavailable="Es una fila de ejemplo: todavía no tenemos desde cuándo espera cada ficha">Revisar</button>
                     </div>
                   }
                 </div>
@@ -59,13 +83,14 @@
 
             @if (vm.widgets.myQueue) {
               <app-dashboard-panel
+                  [deEjemplo]="true"
                   icon="tray"
                   title="Pendientes de completar"
                   [badgeCount]="home.myQueueItems.length"
                   actionLabel="Ver todas"
-                  actionReason="Se habilita cuando las fichas por localidad usen la API real"
+                  actionReason="Todavía no tenemos qué datos le faltan a cada ficha"
                   variant="rows"
-                  gateSource="Variantes · sin API"
+                  gateSource="Falta: qué datos le faltan a cada ficha"
                   gatePermission="READ_VARIANT · scope organismo">
                 <div>
                   @for (item of home.myQueueItems; track item.titulo) {
@@ -80,7 +105,7 @@
                         }
                       </div>
                       <button type="button" class="dashboard-row-btn"
-                          appUnavailable="Se habilita cuando las fichas por localidad usen la API real">Completar</button>
+                          appUnavailable="Es una fila de ejemplo: todavía no tenemos qué datos le faltan a cada ficha">Completar</button>
                     </div>
                   }
                 </div>
@@ -91,6 +116,7 @@
               <div class="dashboard-band__row">
                 @if (vm.widgets.pipeline) {
                   <app-dashboard-panel
+                      [deEjemplo]="true"
                       [icon]="vm.pipelineScope.icon"
                       [title]="vm.pipelineScope.title"
                       [subtitle]="vm.pipelineScope.subtitle"
@@ -118,6 +144,7 @@
 
                 @if (vm.widgets.mine) {
                   <app-dashboard-panel
+                      [deEjemplo]="true"
                       icon="squares-four"
                       title="Mis fichas y contactos"
                       gateSource="OrganismProcedureLocation · Contact"
@@ -143,12 +170,12 @@
           <section class="dashboard-band">
             <div class="dashboard-band__header">
               <h2 class="dashboard-band__title">Analítica del portal</h2>
-              <app-example-data-pill></app-example-data-pill>
             </div>
 
             <div class="dashboard-band__row">
               @if (vm.widgets.analytics) {
                 <app-dashboard-panel
+                    [deEjemplo]="true"
                     title="Consultas del portal"
                     variant="chart"
                     gateSource="VisitLog · sin endpoint"
@@ -185,10 +212,11 @@
 
               @if (vm.widgets.procedures) {
                 <app-dashboard-panel
+                    [deEjemplo]="true"
                     title="Trámites por organismo"
                     variant="chart"
                     [subtitle]="copy.orgSubtitle"
-                    gateSource="Trámites · sin controller"
+                    gateSource="Falta: cuántos trámites tiene cada organismo y en qué estado"
                     gatePermission="READ_PROCEDURE">
                   <div panelHeaderExtra class="dashboard-orgbars__legend">
                     <span><i class="dashboard-orgbars__legend-dot" data-color="info" aria-hidden="true"></i> Publicados</span>
@@ -196,7 +224,7 @@
                   </div>
                   <div panelFooterExtra>
                     <button type="button" class="dashboard-panel__footer-action"
-                        appUnavailable="Se habilita cuando el módulo de trámites esté activo">
+                        appUnavailable="Todavía no tenemos cuántos trámites tiene cada organismo">
                       {{ copy.orgSeeAll }} <i class="ph ph-arrow-right" aria-hidden="true"></i>
                     </button>
                   </div>
@@ -220,6 +248,7 @@
             @if (vm.widgets.analytics) {
               <div class="dashboard-band__row">
                 <app-dashboard-panel
+                    [deEjemplo]="true"
                     icon="magnifying-glass"
                     title="Búsquedas sin resultados"
                     gateSource="SearchLog"
@@ -234,82 +263,35 @@
                     }
                   </ul>
                 </app-dashboard-panel>
-
-                <app-dashboard-panel
-                    icon="trend-up"
-                    title="Trámites más consultados"
-                    gateSource="VisitLog"
-                    gatePermission="VIEW_ANALYTICS">
-                  <ul class="dashboard-toplist">
-                    @for (item of home.topTramites; track item.titulo) {
-                      <li>
-                        <div class="dashboard-toplist__row">
-                          <span>{{ item.titulo }}</span>
-                          <strong>{{ item.consultas | number }}</strong>
-                        </div>
-                        <div class="dashboard-toplist__bar" role="img" [attr.aria-label]="item.percent + ' % respecto del trámite más consultado'"><span [style.width.%]="item.percent"></span></div>
-                      </li>
-                    }
-                  </ul>
-                </app-dashboard-panel>
               </div>
             }
           </section>
         }
 
         <!-- ── Banda C — Seguimiento (placeholder honesto, role-aware) ───────────── -->
-        @if (vm.widgets.feedback || vm.widgets.audit) {
+        @if (vm.widgets.audit) {
           <section class="dashboard-band">
             <div class="dashboard-band__header">
               <h2 class="dashboard-band__title">Seguimiento</h2>
-              <app-example-data-pill></app-example-data-pill>
             </div>
 
             <div class="dashboard-band__row">
-              @if (vm.widgets.feedback) {
-                <app-dashboard-panel
-                    icon="chats-circle"
-                    title="Feedback pendiente"
-                    [badgeCount]="home.feedbackItems.length"
-                    badgeVariant="info"
-                    gateSource="Feedback"
-                    gatePermission="VIEW_ANALYTICS · scope">
-                  <ul class="dashboard-list dashboard-list--top">
-                    @for (item of home.feedbackItems; track item.texto) {
-                      <li>
-                        <i class="ph dashboard-feedback-icon"
-                            [class.ph-smiley-sad]="item.sentimiento === 'negativo'"
-                            [class.ph-smiley-meh]="item.sentimiento === 'neutral'"
-                            [class.ph-smiley]="item.sentimiento === 'positivo'"
-                            [attr.data-sentiment]="item.sentimiento"
-                            aria-hidden="true"></i>
-                        <div class="dashboard-feedback-body">
-                          <p>{{ item.texto }}</p>
-                          <span>{{ item.meta }}</span>
-                        </div>
-                      </li>
-                    }
-                  </ul>
-                </app-dashboard-panel>
-              }
-
-              @if (vm.widgets.audit) {
-                <app-dashboard-panel
-                    icon="clock-counter-clockwise"
-                    title="Actividad reciente"
-                    gateSource="Audit"
-                    gatePermission="por rol">
-                  <ol class="dashboard-timeline">
-                    @for (item of home.activityRows; track item.fecha + item.objeto) {
-                      <li>
-                        <span class="dashboard-timeline__dot" [attr.data-color]="item.dot" aria-hidden="true"></span>
-                        <p><strong>{{ item.actor }}</strong> {{ item.accion }} <strong>{{ item.objeto }}</strong></p>
-                        <span class="dashboard-timeline__date">{{ item.fecha }}</span>
-                      </li>
-                    }
-                  </ol>
-                </app-dashboard-panel>
-              }
+              <app-dashboard-panel
+                  [deEjemplo]="true"
+                  icon="clock-counter-clockwise"
+                  title="Actividad reciente"
+                  gateSource="Audit"
+                  gatePermission="por rol">
+                <ol class="dashboard-timeline">
+                  @for (item of home.activityRows; track item.fecha + item.objeto) {
+                    <li>
+                      <span class="dashboard-timeline__dot" [attr.data-color]="item.dot" aria-hidden="true"></span>
+                      <p><strong>{{ item.actor }}</strong> {{ item.accion }} <strong>{{ item.objeto }}</strong></p>
+                      <span class="dashboard-timeline__date">{{ item.fecha }}</span>
+                    </li>
+                  }
+                </ol>
+              </app-dashboard-panel>
             </div>
           </section>
         }
@@ -317,3 +299,4 @@
     }
   }
 }
+</div>

@@ -32,6 +32,7 @@ export const CuentaMockDataSource = excluido;
 export const DestinatariosMockDataSource = excluido;
 export const EtiquetasMockDataSource = excluido;
 export const EventosDeVidaMockDataSource = excluido;
+export const FeedbackMockDataSource = excluido;
 export const FichasLocalesMockDataSource = excluido;
 export const GeocodificacionMockDataSource = excluido;
 export const LocalidadesMockDataSource = excluido;

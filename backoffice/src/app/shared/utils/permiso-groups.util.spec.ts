@@ -21,6 +21,11 @@ describe('gruposDeCodigos', () => {
     expect(grupos[grupos.length - 1]).toBe(otros!);
   });
 
+  it('MODERATE_FEEDBACK se lee "Moderar" dentro de "Feedback ciudadano"', () => {
+    const [g] = gruposDeCodigos(['MODERATE_FEEDBACK']);
+    expect([g.label, g.items[0].label]).toEqual(['Feedback ciudadano', 'Moderar']);
+  });
+
   it('sin códigos devuelve []', () => {
     expect(gruposDeCodigos([])).toEqual([]);
   });

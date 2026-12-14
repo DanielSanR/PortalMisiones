@@ -6,21 +6,33 @@ import { ConflictoDeCampo, aplicarErrorDeGuardado } from '@core/utils/save-error
 import { FichaSinContenidoError } from '@features/fichas-locales';
 
 /**
- * Texto prudente para el `5000` de las ACCIONES sobre la ficha (workflow, desactivar). El backend (`dev` @
- * `586b670`) distingue transición inválida (`4077`), inexistente (`4073`) y escritura simultánea (`4091`);
- * un `5000` acá es un error no previsto.
+ * Texto prudente para el `5000` de las ACCIONES sobre la ficha (workflow, rechazar, desactivar). El backend
+ * distingue transición inválida (`4077`), inexistente (`4073`) y escritura simultánea (`4091`); un `5000` acá es un
+ * error no previsto.
  */
 export const TEXTO_5000_FICHA = 'Puede que la ficha haya cambiado de estado; recargá e intentá de nuevo.';
 
 /**
- * Duplicado al crear o editar. `OrganismProcedureLocationService` no valida la unicidad antes de guardar: un
- * duplicado de (adopción, localidad) o de (slug, adopción) —`V2.27`, que cuenta las fichas desactivadas— llega
- * como el 500 `5000` genérico, sin decir cuál de los dos fue. Por eso el texto nombra los dos. El form lo valida
- * antes, pero no ve fichas creadas después de abrirlo ni fuera del alcance del usuario.
+ * 409 `4072` por (adopción, localidad): otra ficha ACTIVA la ocupa. Va al banner y no al campo: en una edición (al
+ * reactivar) la localidad no se puede cambiar. El form lo valida antes, pero no ve fichas creadas después de abrirlo.
  */
-export const TEXTO_5000_GUARDADO =
-  'Puede que esa localidad ya tenga una ficha de este trámite (activa o desactivada) o que el slug ya esté en uso: '
-  + 'revisalo en Fichas por localidad. Si no es eso, recargá e intentá de nuevo.';
+export const TEXTO_LOCALIDAD_DUPLICADA =
+  'Esa localidad ya tiene otra ficha activa de este trámite. Buscala en Fichas por localidad: editá esa, o desactivala para '
+  + 'guardar esta.';
+
+/**
+ * 409 `4072` por slug. Es único entre las fichas activas de TODA la provincia: la otra puede ser de un organismo que
+ * quien edita no ve, así que el form no lo puede anticipar.
+ */
+export const TEXTO_SLUG_DUPLICADO = 'Ya lo usa otra ficha activa, que puede ser de otro organismo. Elegí otro.';
+
+/**
+ * El backend usa el mismo código para los dos duplicados y solo los distingue por el identificador que nombra en el
+ * mensaje: `<adopción>:<localidad>` o el slug (que nunca lleva `:`). Se lee solo para elegir el texto propio.
+ */
+function esDuplicadoDeLocalidad(body: unknown): boolean {
+  return /identificador [^\s:]+:[^\s:]+ existe/.test(extractErrorMessage(body) ?? '');
+}
 
 /**
  * 409 `4091`: dos escrituras de la misma ficha al MISMO tiempo (el `@Version` de la entidad). El PUT no viaja
@@ -63,12 +75,17 @@ export const TEXTO_LOCALIDAD_INEXISTENTE = 'La localidad elegida ya no existe. R
 /** 404 `4073` de la ficha misma (edición). */
 export const TEXTO_FICHA_INEXISTENTE = 'La ficha ya no existe o quedó fuera de tu alcance. Volvé al listado.';
 
-/** Errores de guardado de una ficha con texto propio (`OrganismProcedureLocationService`). Van al banner. */
+/** Errores de guardado de una ficha con texto propio (`OrganismProcedureLocationService`). Sin `control`, van al banner. */
 export const CONFLICTOS_FICHA: ConflictoDeCampo[] = [
   {
-    // UNIQUE de `V2.27`: el servicio no lo convierte en 409 `4072`, llega como 500 `5000`.
-    code: API_CODES.UNEXPECTED,
-    mensaje: TEXTO_5000_GUARDADO,
+    code: API_CODES.ENTITY_CONFLICT,
+    cuando: esDuplicadoDeLocalidad,
+    mensaje: TEXTO_LOCALIDAD_DUPLICADA,
+  },
+  {
+    code: API_CODES.ENTITY_CONFLICT,
+    control: 'slug',
+    mensaje: TEXTO_SLUG_DUPLICADO,
   },
   {
     // 400 `4012`: falta `organismProcedureId`, `locationId`, `slug` o `active`. El form ya los exige.
@@ -84,13 +101,6 @@ export const CONFLICTOS_FICHA: ConflictoDeCampo[] = [
     // 404 `4073` sin etiqueta reconocible (ver `mensajeErrorGuardado`, que distingue adopción, localidad y ficha).
     code: API_CODES.ENTITY_NOT_FOUND,
     mensaje: 'La ficha, el trámite del organismo o la localidad ya no existe o quedó fuera de tu alcance. Recargá e intentá de nuevo.',
-  },
-  {
-    // 409 `4072` es el código de duplicado de los demás recursos. Hoy las fichas no lo mandan (su UNIQUE llega
-    // como `5000`, arriba), pero si el backend lo alinea no se sabría cuál de los dos UNIQUE fue: va al banner.
-    code: API_CODES.ENTITY_CONFLICT,
-    mensaje: 'Esa localidad ya tiene una ficha de este trámite (activa o desactivada) o el slug ya está en uso. '
-      + 'Revisalo en Fichas por localidad.',
   },
 ];
 
@@ -141,7 +151,7 @@ export function mensajeErrorGuardado(err: unknown, form: FormGroup | undefined):
 export const FALLBACK_ACCION = 'No se pudo completar la acción. Intentá de nuevo; si sigue, avisá a Soporte.';
 
 /**
- * Texto del error de una acción sobre la ficha (workflow o desactivar), ya traducido. SIEMPRE un texto propio:
+ * Texto del error de una acción sobre la ficha (workflow, rechazar o desactivar), ya traducido. SIEMPRE un texto propio:
  * el `message` del backend no se muestra nunca (viene en otro registro, a veces en inglés o como clave cruda).
  * Se decide primero por código de negocio y después por status. Es el `errorDeAccion` de los confirm de la ficha.
  */
@@ -155,7 +165,8 @@ export function mensajeErrorAccion(err: unknown): string {
   }
   if (code === API_CODES.CONCURRENT_MODIFICATION) return TEXTO_EDICION_CONCURRENTE;
   if (status === 404 || code === API_CODES.ENTITY_NOT_FOUND) return 'La ficha ya no existe o quedó fuera de tu alcance.';
-  // Las acciones no llevan cuerpo: un `4012` o un `4072` acá es que la ficha ya no admite la acción tal como está.
+  // Salvo rechazar (que traduce su `4012` en el campo), las acciones no llevan cuerpo: un `4012` o un `4072` acá es que
+  // la ficha ya no admite la acción tal como está.
   if (code === API_CODES.VALIDATION) return 'El servidor no aceptó la acción con los datos actuales de la ficha. Recargá e intentá de nuevo.';
   if (code === API_CODES.ENTITY_CONFLICT) {
     return 'La acción choca con otra ficha del mismo trámite (misma localidad o mismo slug). Revisalo en Fichas por localidad.';

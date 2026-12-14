@@ -25,6 +25,13 @@ describe('CuentaFacade — sesion$ (sesión)', () => {
     });
   });
 
+  it('cerrarSesion cierra la de este navegador', () => {
+    const logout = jasmine.createSpy('logout');
+    Object.assign(TestBed.inject(AuthTokenService), { logout });
+    TestBed.inject(CuentaFacade).cerrarSesion();
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
   it('sin sesión no emite; con sesión, el usuario y su rol legible, y sigue a la sesión', () => {
     const vistos: SesionDeCuentaVM[] = [];
     const sub = TestBed.inject(CuentaFacade).sesion$.subscribe((sesion) => vistos.push(sesion));

@@ -15,12 +15,13 @@ import { avisarError, avisarExito } from '@shared/utils/avisos';
 import { confirmarBaja } from '@shared/utils/confirmar-baja';
 import { RowAction, RowActionsComponent } from '@shared/components/row-actions';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
+import { UnavailableDirective } from '@shared/directives/unavailable.directive';
 import { PuntoAtencionVM, PuntosAtencionFacade } from '@features/puntos-atencion';
 import { abrirFormDialog } from '@shared/utils/abrir-form-dialog';
 import { dialogoDePunto } from './punto-dialogo';
 import { formatearCoordenada, urlMapa } from './coordenadas';
 import { puntoErrorDesactivar } from './punto-save-error';
-import { TEXTO_PUNTOS_SIMULADOS, textoExito } from '@pages/tramites/fichas/ficha-textos';
+import { MOTIVO_PUNTOS_BLOQUEADOS, TEXTO_PUNTOS_SIMULADOS, textoExito } from '@pages/tramites/fichas/ficha-textos';
 
 /** Intentos (cada 50 ms) para esperar el re-render de la lista antes de devolver el foco. */
 const PINTADOS_MAX = 40;
@@ -100,7 +101,7 @@ function aplicar(previo: EstadoPanel, lectura: Lectura): EstadoPanel {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AsyncPipe, ReactiveFormsModule, MatButtonModule, MatSlideToggleModule, MatSnackBarModule, HasPermissionDirective,
-    RowActionsComponent,
+    RowActionsComponent, UnavailableDirective,
   ],
   templateUrl: './puntos-atencion-panel.component.html',
   styleUrl: './puntos-atencion-panel.component.scss',
@@ -121,6 +122,14 @@ export class PuntosAtencionPanelComponent {
 
   /** Nombre de la localidad de la ficha: el diálogo del punto la usa para ubicar la dirección y centrar el mapa. */
   @Input() localidad: string | null = null;
+
+  /** La ficha está activa. Si no, el backend rechaza agregar o editar puntos: quedan visibles, no disponibles. */
+  @Input() fichaActiva = true;
+
+  /** Por qué no se puede agregar ni editar (`false` = se puede). */
+  get motivoBloqueo(): string | false {
+    return this.fichaActiva ? false : MOTIVO_PUNTOS_BLOQUEADOS;
+  }
 
   /** Dibuja el encabezado del panel (título, total, "Agregar punto de atención"). */
   @Input() cabecera = false;
@@ -219,6 +228,12 @@ export class PuntosAtencionPanelComponent {
     this.inactivosCtrl.setValue(true);
   }
 
+  /** Texto del panel sin puntos. Con la ficha desactivada no invita a agregar: no se puede. */
+  textoVacio(conInactivos: boolean): string {
+    const texto = this.motivoBloqueo || 'Agregá dónde se hace el trámite en esta localidad.';
+    return conInactivos ? texto : `${texto} Si desactivaste alguno, lo ves con "Mostrar inactivos".`;
+  }
+
   activos(puntos: PuntoAtencionVM[]): number {
     return puntos.filter((p) => p.activo).length;
   }
@@ -237,6 +252,8 @@ export class PuntosAtencionPanelComponent {
       label: 'Editar',
       icon: 'pencil-simple',
       permission: 'UPDATE_ATTENTION_POINT',
+      disabled: !this.fichaActiva,
+      disabledReason: this.motivoBloqueo || undefined,
       ariaLabel: `Editar ${punto.nombre}`,
       run: () => this.editar(punto),
     };
@@ -267,7 +284,9 @@ export class PuntosAtencionPanelComponent {
   desactivar(punto: PuntoAtencionVM): void {
     const confirmacion: ConfirmDialogData = {
       title: '¿Desactivar el punto de atención?',
-      message: `${punto.nombre} deja de mostrarse en la ficha del portal. Para reactivarlo, prendé "Mostrar inactivos" y editalo.`,
+      message: this.fichaActiva
+        ? `${punto.nombre} deja de mostrarse en la ficha del portal. Para reactivarlo, prendé "Mostrar inactivos" y editalo.`
+        : `${punto.nombre} queda inactivo. Como la ficha está desactivada, no vas a poder reactivarlo mientras siga así.`,
       highlight: punto.nombre,
       danger: true,
       confirmText: 'Sí, desactivar',

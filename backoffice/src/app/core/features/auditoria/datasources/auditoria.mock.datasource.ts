@@ -1,46 +1,51 @@
 import { Injectable } from '@angular/core';
-import { Observable, delay, of, switchMap, throwError, timer } from 'rxjs';
+import { Observable, delay, of, throwError } from 'rxjs';
+import { API_CODES } from '@core/constants/api-codes.constants';
 import { AuditoriaDataSource } from './auditoria.datasource';
-import { MOCK_AUDITORIA_REGISTROS } from './auditoria.mock-data';
-import { toAuditoriaPaginaVM, toAuditoriaRegistroVM } from '../mappers/auditoria.mapper';
-import { AuditoriaRegistroDTO } from '../models/auditoria.dto';
-import { AuditoriaPaginaVM, AuditoriaQuery, AuditoriaRegistroVM } from '../models/auditoria.vm';
+import { MOCK_ACTORES, MOCK_EVENTOS } from './auditoria.mock-data';
+import { toActorVM, toAuditQuery, toPaginaVM } from '../mappers/auditoria.mapper';
+import { ActorVM, ConsultaDeAuditoria, PaginaDeAuditoriaVM } from '../models/auditoria.vm';
 
 const DELAY = 200;
+const TAMANO_MAXIMO = 50;
+
+const igual = (a: string, b: string | undefined): boolean => !b || a.toLowerCase() === b.toLowerCase();
 
 /**
- * Implementación mock en memoria: filtra por búsqueda (trámite o usuario) y acción, ordena por
- * fecha desc y pagina (1-based), igual que lo hacía la ruta `/api/auditoria` del interceptor.
+ * Auditoría en memoria, con las reglas de `AuditService.search`: filtros sin distinguir mayúsculas, fechas
+ * inclusivas, del más nuevo al más viejo, páginas desde 0 de hasta 50 eventos y 400 `4012` si el pedido no es válido.
  */
 @Injectable()
 export class AuditoriaMockDataSource extends AuditoriaDataSource {
-  private readonly data: AuditoriaRegistroDTO[] = [...MOCK_AUDITORIA_REGISTROS];
+  readonly fuenteSimulada = true;
 
-  list(query: AuditoriaQuery): Observable<AuditoriaPaginaVM> {
-    let filtrados = [...this.data];
-
-    if (query.search) {
-      const q = query.search.toLowerCase();
-      filtrados = filtrados.filter(
-        (a) => a.tramiteTitulo?.toLowerCase().includes(q) || a.usuarioNombre?.toLowerCase().includes(q),
-      );
+  buscar(consulta: ConsultaDeAuditoria): Observable<PaginaDeAuditoriaVM> {
+    const q = toAuditQuery(consulta);
+    if (q.page < 0 || q.size < 1 || (q.from && q.to && q.from > q.to)) {
+      // Sin `core/mocks/mock-errors`: este mock viaja a producción y lo arrastraría (`check:bundle`).
+      return throwError(() => ({ status: 400, error: { code: API_CODES.VALIDATION, message: 'Error de validación' } }));
     }
-    if (query.accion) filtrados = filtrados.filter((a) => a.accion === query.accion);
 
-    filtrados.sort((a, b) => b.fechaAccion.localeCompare(a.fechaAccion));
+    // Las fechas son ISO sin zona, del mismo reloj: se comparan como texto.
+    const eventos = MOCK_EVENTOS
+      .filter((e) => igual(e.entityType, q.entityType) && igual(e.action, q.action))
+      .filter((e) => !q.actorUserId || e.actorUserId === q.actorUserId)
+      .filter((e) => (!q.from || (e.createdAt ?? '') >= q.from) && (!q.to || (e.createdAt ?? '') <= q.to))
+      .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
 
-    const page = query.page || 1;
-    const pageSize = query.pageSize || 10;
-    const data = filtrados.slice((page - 1) * pageSize, page * pageSize);
-    return of(toAuditoriaPaginaVM({ data, total: filtrados.length })).pipe(delay(DELAY));
+    const size = Math.min(q.size, TAMANO_MAXIMO);
+    const totalPages = Math.ceil(eventos.length / size);
+    return of(toPaginaVM({
+      content: eventos.slice(q.page * size, (q.page + 1) * size),
+      pageNumber: q.page,
+      pageSize: size,
+      totalElements: eventos.length,
+      totalPages,
+      last: q.page >= totalPages - 1,
+    })).pipe(delay(DELAY));
   }
 
-  getById(id: number): Observable<AuditoriaRegistroVM> {
-    const registro = this.data.find((a) => a.id === id);
-    if (registro) return of(toAuditoriaRegistroVM(registro)).pipe(delay(DELAY));
-    // `delay` no demora un error: la latencia se simula con un timer previo.
-    return timer(DELAY).pipe(
-      switchMap(() => throwError(() => ({ status: 404, error: { message: 'El registro de auditoría no existe' } }))),
-    );
+  listarActores(): Observable<ActorVM[]> {
+    return of(MOCK_ACTORES.map(toActorVM)).pipe(delay(DELAY));
   }
 }

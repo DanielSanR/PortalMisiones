@@ -56,7 +56,7 @@
           <p>{{ textoSinContenido }}</p>
         </div>
       }
-      <app-membrete icono="map-pin-area" [titulo]="estado.valor.plantillaTitulo"
+      <app-membrete icono="map-pin-area" [tituloEnfocable]="true" [titulo]="estado.valor.plantillaTitulo"
                     [tituloVacio]="'Trámite ' + noDisponible.toLowerCase()"
                     [datos]="[
                       { codigo: true, texto: estado.valor.slug },
@@ -64,7 +64,7 @@
                       { icono: 'building-office', texto: estado.valor.organismoNombre ?? 'Organismo ' + noDisponible.toLowerCase() },
                       { icono: 'clock-counter-clockwise', texto: 'Versión ' + estado.valor.version }
                     ]"
-                    [aviso]="estado.valor.activa ? '' : 'Está desactivada: no se ofrece en esta localidad. Para reactivarla, editala y marcala como activa.'">
+                    [aviso]="avisoDesactivada(estado.valor)">
         <app-estado-badge membretePill [estado]="estado.valor.estado" [bordered]="true"></app-estado-badge>
         @if (!estado.valor.activa) {
           <span membretePill class="pill pill--inactive pill--bordered">
@@ -82,8 +82,25 @@
                   *appHasPermission="'UPDATE_VARIANT'">
             <i class="ph ph-prohibit" aria-hidden="true"></i> Desactivar
           </button>
+        } @else if (publicadaInactiva(estado.valor)) {
+          <button type="button" mat-stroked-button color="warn" (click)="despublicarInactiva(estado.valor)"
+                  *appHasPermission="'UPDATE_VARIANT'">
+            <i class="ph ph-eye-slash" aria-hidden="true"></i> Despublicar
+          </button>
         }
       </app-membrete>
+
+      @if (estado.valor.motivoRechazo; as motivo) {
+        <!-- Solo con la ficha RECHAZADA (lo decide el mapper). Recibe el foco al rechazarla desde acá. -->
+        <div class="form-aviso fichadet-rechazo" role="group" tabindex="-1" data-aviso="rechazada"
+             aria-labelledby="fichadet-rechazo-titulo" aria-describedby="fichadet-rechazo-motivo">
+          <i class="ph ph-x-circle" aria-hidden="true"></i>
+          <div>
+            <p id="fichadet-rechazo-titulo"><strong>Motivo del rechazo</strong></p>
+            <p class="fichadet-rechazo__motivo" id="fichadet-rechazo-motivo">{{ motivo }}</p>
+          </div>
+        </div>
+      }
 
       <!-- La tarjeta del formulario, en modo lectura: datos | puntos de atención. Sin pie de guardar. -->
       <div class="ficha-paneles ficha-paneles--lectura">
@@ -182,12 +199,16 @@
           <!-- ── Puntos de atención: panel de primer nivel. `#puntos-atencion` (acción de fila de la lista) lleva el foco al título. ── -->
           <section class="ficha-paneles__panel ficha-paneles__panel--lateral" [id]="fragmentoPuntos"
                    aria-labelledby="fichadet-puntos" *appHasPermission="'READ_ATTENTION_POINT'">
-            <app-puntos-atencion-panel [fichaId]="estado.valor.id" [localidad]="estado.valor.localidadNombre" [cabecera]="true" tituloId="fichadet-puntos"
+            <app-puntos-atencion-panel [fichaId]="estado.valor.id" [localidad]="estado.valor.localidadNombre"
+                                       [fichaActiva]="estado.valor.activa" [cabecera]="true" tituloId="fichadet-puntos"
                                        [enfocarTitulo]="(enfocarPuntos$ | async) === true"
                                        (tituloEnfocado)="puntosEnfocados()"></app-puntos-atencion-panel>
           </section>
         </div>
       </div>
+
+      <!-- Cada acción suma una versión: al cambiar `version` el historial se vuelve a leer. -->
+      <app-historial-versiones [fichaId]="estado.valor.id" [version]="estado.valor.version"></app-historial-versiones>
     </div>
   }
 }

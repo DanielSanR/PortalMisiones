@@ -3,7 +3,7 @@
 Monorepo de la Subsecretaría de Gobierno Inteligente (Vicegobernación de Misiones). Dos frontends sobre la misma API REST:
 - **`backoffice/`** — Angular 17 standalone, sin SSR — panel de administración. **Todo lo de abajo aplica acá.**
 - **`public/`** — Next.js (App Router) — portal ciudadano, de otro desarrollador. Tiene su propio `public/CLAUDE.md`.
-- `e2e/` — e2e del backoffice contra staging (Playwright para Python).
+- `e2e/` — e2e del backoffice (Playwright para Python): `roles/` contra staging, `tramos/` contra un backend local descartable (`backend-local/`).
 
 ## Reglas duras del backoffice (el detalle está en `.claude/rules/`, que se carga solo según el archivo)
 - **RxJS, nunca signals.** Estado con Observables + `async` pipe; comandos con `takeUntilDestroyed` o `unaVez`.
@@ -12,7 +12,7 @@ Monorepo de la Subsecretaría de Gobierno Inteligente (Vicegobernación de Misio
 - **Estilos**: BEM `bloque__elemento--modificador` (`&__`, `&--`, nunca `&-`), un prefijo por pantalla, solo tokens `var(--theme-*)`.
 - **Formularios**: siempre el dynamic form (`app-dynamic-form` o `abrirFormDialog` + `<x>-dialogo.ts`); `readonly` + `hint`, no `disabled`.
 - **Errores**: nunca el `message` del backend; se decide por `API_CODES` (`aplicarErrorDeGuardado`, `textoDeErrorHttp`, `errorDeAccion`).
-- **RBAC por permiso** (no por rol): `accessGuard` + `data.access`, `*appHasPermission`, `RowAction.permission`.
+- **RBAC por permiso** (por rol solo lo que el backend exige por rol: Roles, Permisos, Auditoría, Feedback): `accessGuard` + `data.access`, `*appHasPermission`, `RowAction.permission`.
 - **WCAG 2.2 AA gana sobre el diseño.** Funciones sin backend: visibles con `appUnavailable`, nunca `disabled` + `title`.
 - **Reusar antes de crear**: `shared/components`, `shared/utils`, `core/utils`, clases globales de `shared-styles/_components.scss`.
 - UI en español con voseo, es-AR, fechas DD/MM/YYYY. Títulos de trámite con verbo en infinitivo (Obtener, Inscribirse).
@@ -23,7 +23,7 @@ Monorepo de la Subsecretaría de Gobierno Inteligente (Vicegobernación de Misio
 | Componentes y RxJS | `componentes-angular.md` | Accesibilidad | `accesibilidad.md` |
 | SCSS, BEM, tokens | `scss-bem.md` | Permisos | `rbac-permisos.md` |
 | Árbol de `pages/`, listas, diálogos | `pantallas-lista-dialogo.md` | Specs | `tests.md` |
-| Formularios | `formularios-dynamic-form.md` | E2E en staging | `e2e-staging.md` |
+| Formularios | `formularios-dynamic-form.md` | E2E (staging y local) | `e2e-staging.md` |
 
 Molde a copiar: `core/features/etiquetas/**` + `pages/etiquetas/**`. Diseño: `DESIGN.md`. Contrato: `BACKEND_API_SPEC.md`.
 
@@ -50,14 +50,23 @@ environments/         environment{,.local,.staging,.prod}.ts → dataSource + fe
 Plantilla provincial (`/api/procedure-template`) → adopción = "Trámite del organismo" (`/api/organism-procedure`, con vigencia) →
 ficha por localidad (`/api/organism-procedure-location`) → puntos de atención (`/api/attention-point`).
 Features: `plantillas`, `adopciones`, `fichas-locales`, `puntos-atencion`.
-- Ficha: `BORRADOR → EN_REVISION → PUBLICADO ↔ DESPUBLICADO`. Publica quien tiene `PUBLISH_VARIANT`; envía a revisión `UPDATE_VARIANT`.
-- La cadena va toda con la misma fuente (se referencia por ids): mock en `ng serve`; real en `start:local`, staging y prod
-  (backend >= `586b670`). Siguen en mock en todos los entornos: `dashboard`, `auditoria`, `feedback`.
+- Ficha: `BORRADOR → EN_REVISION → PUBLICADO → DESPUBLICADO` (final: no se republica, se desactiva y se crea otra) y
+  `EN_REVISION ↔ RECHAZADO` (con motivo). Publica, rechaza y despublica `PUBLISH_VARIANT`; envía a revisión `UPDATE_VARIANT`.
+- Única entre fichas **activas**: (adopción, localidad) y slug, este en toda la provincia.
+- Deshabilitar una adopción (`DELETE`) despublica sus fichas, sin vuelta atrás; el `PUT` con `enabled: false`, no.
+- La cadena va toda con la misma fuente (se referencia por ids): mock en `ng serve`; real en `start:local`, staging y prod.
+
+## Fuentes y versión del backend
+- **Backend mínimo: `cd1c702`.** Staging tiene `586b670`: no subir el front ahí hasta que desplieguen (`PEDIDOS_BACKEND.md`, OPS-1).
+- `feedback`: real en `start:local`, staging y prod. `auditoria` y `analitica`: reales **solo** en `start:local`, porque el
+  backend da 500 sin `e2e/backend-local/consultas-postgres.patch` (G-36). `dashboard`: siempre mock. En `ng serve`, los cuatro en mock.
+- Fechas del backend sin zona (`createdAt` y similares): siempre por `core/utils/hora-del-servidor.utils.ts` (supone UTC).
 
 ## Comandos (`cd backoffice`, Node 20.11.0 — `nvm use`)
 - `npx ng serve` (mock, :4200) · `npm run start:local` (backend local) · `npm run start:staging` (proxy a staging)
 - **`npm run check`** — fuente única: typecheck + lint + estilos + estructura + madge + íconos + mocks de prod + tests + build.
   `npm run check:fast` (sin tests ni build) mientras trabajás; `npm run check:static` es lo que corre `prebuild`.
+- E2E local: `bash e2e/backend-local/levantar.sh` (borra su base) y `py -3.12 e2e/tramos/<script>.py`; ver `e2e/tramos/README.md`.
 - `npm run icons` — regenerar el subset de Phosphor al usar un ícono nuevo.
 
 ## Terminado significa

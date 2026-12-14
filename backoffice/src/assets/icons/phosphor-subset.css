@@ -1,6 +1,6 @@
 /*
  * GENERADO por scripts/phosphor-subset.mjs — NO editar a mano. Re-generar con `npm run icons`.
- * Fuente: @phosphor-icons/web (regular), 104 íconos de 1530. Fuente woff2: subset con fonttools (python3).
+ * Fuente: @phosphor-icons/web (regular), 98 íconos de 1530. Fuente woff2: subset con fonttools (python3).
  */
 @font-face {
   font-family: "Phosphor";
@@ -107,9 +107,6 @@
 .ph.ph-caret-up:before {
   content: "\e13c";
 }
-.ph.ph-chat-text:before {
-  content: "\e17a";
-}
 .ph.ph-chats-circle:before {
   content: "\e17e";
 }
@@ -127,9 +124,6 @@
 }
 .ph.ph-clock-counter-clockwise:before {
   content: "\e1a0";
-}
-.ph.ph-cloud-arrow-up:before {
-  content: "\e1ae";
 }
 .ph.ph-cloud-slash:before {
   content: "\e1b6";
@@ -181,9 +175,6 @@
 }
 .ph.ph-git-branch:before {
   content: "\e278";
-}
-.ph.ph-globe:before {
-  content: "\e288";
 }
 .ph.ph-globe-hemisphere-west:before {
   content: "\e28c";
@@ -286,15 +277,6 @@
 }
 .ph.ph-sliders-horizontal:before {
   content: "\e434";
-}
-.ph.ph-smiley:before {
-  content: "\e436";
-}
-.ph.ph-smiley-meh:before {
-  content: "\e43a";
-}
-.ph.ph-smiley-sad:before {
-  content: "\e43e";
 }
 .ph.ph-spinner-gap:before {
   content: "\e66c";

@@ -1,40 +1,47 @@
-/**
- * ViewModels de Feedback Ciudadano. Feature BLOQUEADA por backend (corre en mock).
- * Los nombres de campo se mantienen alineados al mock actual para no alterar la pantalla.
- */
-export interface FeedbackVM {
-  id: number;
-  tramiteId: string;
-  tramiteTitulo: string;
-  organismoNombre: string;
+/** Estado de moderación. Los códigos son los del backend. */
+export type EstadoDeOpinion = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+/** Lo que puede decidir quien modera. */
+export type DecisionDeModeracion = 'aprobar' | 'rechazar';
+
+/** Opinión de la ciudadanía sobre una ficha publicada, tal como la entrega la fuente: sin nombres. */
+export interface Opinion {
+  id: string;
+  fichaId: string;
+  organismoId: string;
   esUtil: boolean;
+  /** Texto escrito por la ciudadanía: se muestra siempre como texto, nunca como HTML. `null`: no dejó comentario. */
   comentario: string | null;
-  /** ISO 8601. */
-  fechaFeedback: string;
+  estado: EstadoDeOpinion;
+  /** Instante en que se envió; `null` si no llega o no se puede leer. */
+  recibida: Date | null;
+  /** Instante de la última moderación; `null` mientras está pendiente. */
+  revisada: Date | null;
 }
 
-/** Filtro de la consulta paginada (paginación 1-based, fechas `YYYY-MM-DD`). */
-export interface FeedbackFilterVM {
-  search?: string;
-  esUtil?: boolean;
-  tramiteId?: string;
-  fechaDesde?: string;
-  fechaHasta?: string;
-  page?: number;
-  pageSize?: number;
+/** Opinión con los nombres que resuelve el facade. `null` = no se pudo resolver (sin permiso, o falló la lectura). */
+export interface OpinionVM extends Opinion {
+  tramiteTitulo: string | null;
+  /** Distingue la ficha cuando el título no se puede resolver. */
+  fichaSlug: string | null;
+  localidadNombre: string | null;
+  organismoNombre: string | null;
 }
 
-/** Una página de resultados + el total filtrado (alimenta al paginador). */
-export interface FeedbackPageVM {
-  items: FeedbackVM[];
-  total: number;
+/** Filtros que resuelve el servidor. */
+export interface FiltrosDeOpiniones {
+  estado: EstadoDeOpinion;
+  organismoId?: string;
+  fichaId?: string;
 }
 
-/** Indicadores agregados del feedback. */
-export interface FeedbackStatsVM {
-  total: number;
-  totalUtil: number;
-  totalNoUtil: number;
-  totalConComentario: number;
-  porcentajeUtil: number;
+/** Si se pudieron leer los nombres: `sin-permiso` = la sesión no puede y no se pidieron. */
+export type EstadoDeNombres = 'ok' | 'sin-permiso' | 'error';
+
+/** Con qué nombres cuenta la bandeja, y los organismos por los que se puede filtrar. */
+export interface NombresDisponibles {
+  fichas: EstadoDeNombres;
+  organismos: EstadoDeNombres;
+  /** Ordenados por nombre. Vacío si no se pudieron leer. */
+  opcionesDeOrganismo: { id: string; nombre: string }[];
 }

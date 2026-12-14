@@ -31,7 +31,8 @@ separados por coma (`core/utils/role.utils.ts`). Códigos: `core/constants/permi
 ## No hagas
 - Gatear por rol (`UserRole`, `requireRoles`) algo que el backend autoriza por permiso. **Escape por rol cerrado**:
   Roles y Permisos (`LEER_ROLES_PERMISOS_ACCESS` = SUPERADMIN o ADMIN_BACKOFFICE; `ESCRIBIR_ROLES_PERMISOS_ACCESS` = solo
-  SUPERADMIN) y las secciones sin backend real (Auditoría, Feedback).
+  SUPERADMIN), Auditoría (`LEER_AUDITORIA_ACCESS` = solo SUPERADMIN; no hay permiso) y Feedback (`MODERAR_FEEDBACK_ACCESS` =
+  `MODERATE_FEEDBACK` **y** rol SUPERADMIN o ADMIN_BACKOFFICE). Son los endpoints que el backend autoriza por rol.
 - Inyectar `AuthTokenService` o `AuthService` en `pages/` para preguntar `can(...)`: usá la directiva, `RowAction` o el facade.
 - Comparar strings de rol o de permiso a mano (`user.role === 'SUPERADMIN'`, `permissions.includes(...)`).
 - Mostrar un botón que termina en 403, o esconderlo con CSS. Asumir que el usuario tiene localidad (el backend real no la da).
@@ -41,4 +42,4 @@ separados por coma (`core/utils/role.utils.ts`). Códigos: `core/constants/permi
 Ejemplo canónico: rutas `etiquetas/*` en `pages/pages.module.ts` + `CREAR_ETIQUETA_ACCESS` + `accionEditar` / `accionesDe`
 en `pages/etiquetas/list/etiquetas-list.component.ts`.
 Lo verifica: `core/utils/authorization.utils.spec.ts`, `core/guards/dialogo-en-lista.guard.spec.ts`; `npm run lint`
-(`no-restricted-imports`: sesión en `pages/`, error); el e2e por rol de `e2e/roles/` (ver `e2e-staging.md`).
+(`no-restricted-imports`: sesión en `pages/`, error); los e2e de `e2e/roles/` y `e2e/tramos/` (ver `e2e-staging.md`).

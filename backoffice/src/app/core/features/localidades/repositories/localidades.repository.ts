@@ -12,7 +12,8 @@ export class LocalidadesRepository {
     return this.ds.getDepartamentos();
   }
 
-  getLocalidades(): Observable<LocalidadVM[]> {
-    return this.ds.getLocalidades();
+  /** `avisaLaPantalla`: ver `LocalidadesDataSource.getLocalidades`. */
+  getLocalidades(opciones?: { avisaLaPantalla: boolean }): Observable<LocalidadVM[]> {
+    return this.ds.getLocalidades(opciones);
   }
 }

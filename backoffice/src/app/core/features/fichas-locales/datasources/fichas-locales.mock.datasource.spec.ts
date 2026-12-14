@@ -1,5 +1,6 @@
 import { firstValueFrom } from 'rxjs';
 import { environment } from '@env/environment';
+import { avisarAdopcionDeshabilitada } from '@core/mocks/fichas-activas.mock';
 import { FichasLocalesMockDataSource } from './fichas-locales.mock.datasource';
 import { FichaLocalFormValue } from '../models/ficha-local.vm';
 
@@ -39,6 +40,21 @@ describe('FichasLocalesMockDataSource', () => {
     expect(creada.requisitos).toBe('DNI');
   });
 
+  it('deshabilitar la adopción despublica sus fichas publicadas y deja intactas las demás', async () => {
+    const adopcionId = 'op-cascada'; // propia: el aviso se repite a los mocks que se creen después
+    const borrador = await firstValueFrom(ds.create({ ...FORM, adopcionId }));
+    const publicada = await firstValueFrom(ds.create({ ...FORM, adopcionId, localidadId: 'loc-obera', slug: 'cascada-obera' }));
+    await firstValueFrom(ds.transicion(publicada.id, 'submit-review'));
+    await firstValueFrom(ds.transicion(publicada.id, 'publish'));
+
+    avisarAdopcionDeshabilitada(adopcionId);
+
+    const despues = await firstValueFrom(ds.getById(publicada.id));
+    expect([despues.estado, despues.version]).toEqual(['DESPUBLICADO', 4]);
+    expect(await firstValueFrom(ds.getById(borrador.id))).toEqual(borrador);
+    expect((await firstValueFrom(ds.getById('fl-1'))).estado).toBe('PUBLICADO');
+  });
+
   it('cada edición y cada transición suma una versión', async () => {
     const creada = await firstValueFrom(ds.create(FORM));
     const editada = await firstValueFrom(ds.update(creada.id, { ...FORM, costos: '$5' }));
@@ -60,16 +76,67 @@ describe('FichasLocalesMockDataSource', () => {
     expect(releida.version).toBe(1);
   });
 
-  it('DESPUBLICADO → PUBLICADO sin revisión (republicar)', async () => {
-    const republicada = await firstValueFrom(ds.transicion('fl-4', 'publish'));
-    expect(republicada.estado).toBe('PUBLICADO');
+  it('DESPUBLICADO es final: ni publicar ni reenviar', async () => {
+    expect(await codigoDeError(firstValueFrom(ds.transicion('fl-4', 'publish')))).toBe(4077);
+    expect(await codigoDeError(firstValueFrom(ds.transicion('fl-4', 'submit-review')))).toBe(4077);
   });
 
-  it('desactivar una publicada la despublica', async () => {
+  it('una ficha inactiva no se publica (4077), aunque el estado lo permita', async () => {
+    // fl-2: EN_REVISION.
+    await firstValueFrom(ds.desactivar('fl-2'));
+    expect(await codigoDeError(firstValueFrom(ds.transicion('fl-2', 'publish')))).toBe(4077);
+  });
+
+  it('desactivar una publicada la despublica y suma una versión', async () => {
     await firstValueFrom(ds.desactivar('fl-1'));
     const f = await firstValueFrom(ds.getById('fl-1'));
     expect(f.activa).toBeFalse();
     expect(f.estado).toBe('DESPUBLICADO');
+    expect(f.version).toBe(4);
+    const ultima = (await firstValueFrom(ds.getVersiones('fl-1'))).pop()!;
+    expect([ultima.numero, ultima.estado, ultima.activa]).toEqual([4, 'DESPUBLICADO', false]);
+  });
+
+  describe('rechazo', () => {
+    it('EN_REVISION → RECHAZADO con el motivo; editarla no cambia el estado y se reenvía', async () => {
+      const rechazada = await firstValueFrom(ds.rechazar('fl-8', 'Faltan los costos.'));
+      expect([rechazada.estado, rechazada.motivoRechazo, rechazada.version]).toEqual(['RECHAZADO', 'Faltan los costos.', 3]);
+      const editada = await firstValueFrom(ds.update('fl-8', {
+        ...FORM, adopcionId: 'op-3', localidadId: 'loc-lnalem', slug: 'obtener-carnet-sanitario-leandro-n-alem', costos: '$1',
+      }));
+      expect([editada.estado, editada.motivoRechazo]).toEqual(['RECHAZADO', 'Faltan los costos.']);
+      const reenviada = await firstValueFrom(ds.transicion('fl-8', 'submit-review'));
+      expect([reenviada.estado, reenviada.motivoRechazo]).toEqual(['EN_REVISION', null]);
+    });
+
+    it('sin motivo → 4012; desde otro estado → 4077; inexistente → 4073', async () => {
+      expect(await codigoDeError(firstValueFrom(ds.rechazar('fl-8', '  ')))).toBe(4012);
+      expect(await codigoDeError(firstValueFrom(ds.rechazar('fl-1', 'x')))).toBe(4077);
+      expect(await codigoDeError(firstValueFrom(ds.rechazar('no-existe', 'x')))).toBe(4073);
+    });
+  });
+
+  describe('historial', () => {
+    it('cada semilla trae tantas versiones como dice, en orden, y la última es su estado actual', async () => {
+      for (const f of await firstValueFrom(ds.list())) {
+        const versiones = await firstValueFrom(ds.getVersiones(f.id));
+        expect(versiones.map((v) => v.numero)).toEqual(Array.from({ length: f.version }, (_, i) => i + 1));
+        const ultima = versiones[versiones.length - 1];
+        expect([ultima.estado, ultima.activa]).toEqual([f.estado, f.activa]);
+      }
+    }, 10_000);
+
+    it('crear, editar y cada transición suman una versión; una ficha inexistente da 4073', async () => {
+      const { id } = await firstValueFrom(ds.create(FORM));
+      await firstValueFrom(ds.update(id, { ...FORM, costos: '$5' }));
+      await firstValueFrom(ds.transicion(id, 'submit-review'));
+      await firstValueFrom(ds.rechazar(id, 'No'));
+      const { fecha } = (await firstValueFrom(ds.getVersiones(id)))[3];
+      expect(Math.abs(Date.now() - fecha!.getTime())).withContext('la versión se fecha ahora').toBeLessThan(60_000);
+      expect((await firstValueFrom(ds.getVersiones(id))).map((v) => [v.numero, v.estado, v.motivoRechazo]))
+        .toEqual([[1, 'BORRADOR', null], [2, 'BORRADOR', null], [3, 'EN_REVISION', null], [4, 'RECHAZADO', 'No']]);
+      expect(await codigoDeError(firstValueFrom(ds.getVersiones('no-existe')))).toBe(4073);
+    });
   });
 
   it('el PUT conserva el estado de publicación', async () => {
@@ -99,8 +166,8 @@ describe('FichasLocalesMockDataSource', () => {
 
     it('una adopción sin fichas da lista vacía; sin filtro (o vacío) vienen todas', async () => {
       expect(await firstValueFrom(ds.list({ adopcionId: 'op-99' }))).toEqual([]);
-      expect((await firstValueFrom(ds.list())).length).toBe(8);
-      expect((await firstValueFrom(ds.list({}))).length).toBe(8);
+      expect((await firstValueFrom(ds.list())).length).toBe(9);
+      expect((await firstValueFrom(ds.list({}))).length).toBe(9);
     });
 
     it('lo recién creado aparece en el filtro de su adopción', async () => {
@@ -110,18 +177,24 @@ describe('FichasLocalesMockDataSource', () => {
     });
   });
 
-  describe('unicidad (V2.27): responde el 5000 genérico, como el backend', () => {
-    it('otra ficha de la misma adopción y localidad, aunque esté desactivada', async () => {
+  describe('unicidad: 409 4072, solo entre fichas activas', () => {
+    it('otra ficha activa de la misma adopción y localidad; una desactivada libera el lugar', async () => {
       // fl-1: op-1 + Posadas, activa. fl-6: op-2 + Garupá, desactivada.
-      expect(await codigoDeError(firstValueFrom(ds.create({ ...FORM, localidadId: 'loc-posadas' })))).toBe(5000);
-      expect(await codigoDeError(firstValueFrom(ds.create({ ...FORM, adopcionId: 'op-2' })))).toBe(5000);
+      expect(await codigoDeError(firstValueFrom(ds.create({ ...FORM, localidadId: 'loc-posadas' })))).toBe(4072);
+      const enGarupa = await firstValueFrom(ds.create({ ...FORM, adopcionId: 'op-2' }));
+      expect(enGarupa.localidadId).toBe('loc-garupa');
     });
 
-    it('el mismo slug dentro de la adopción; en otra adopción se puede repetir', async () => {
+    it('el slug es único en toda la provincia, también entre adopciones distintas', async () => {
       const slug = 'obtener-licencia-de-conducir-posadas'; // el de fl-1 (op-1)
-      expect(await codigoDeError(firstValueFrom(ds.create({ ...FORM, slug })))).toBe(5000);
-      const enOtraAdopcion = await firstValueFrom(ds.create({ ...FORM, adopcionId: 'op-3', slug }));
-      expect(enOtraAdopcion.slug).toBe(slug);
+      expect(await codigoDeError(firstValueFrom(ds.create({ ...FORM, adopcionId: 'op-3', slug })))).toBe(4072);
+    });
+
+    it('guardar como inactiva no choca; reactivarla después, sí', async () => {
+      const repetida = { ...FORM, localidadId: 'loc-posadas', activa: false };
+      const creada = await firstValueFrom(ds.create(repetida));
+      expect(creada.activa).toBeFalse();
+      expect(await codigoDeError(firstValueFrom(ds.update(creada.id, { ...repetida, activa: true })))).toBe(4072);
     });
 
     it('editar una ficha no choca consigo misma, pero sí con las demás', async () => {
@@ -130,7 +203,7 @@ describe('FichasLocalesMockDataSource', () => {
       };
       const editada = await firstValueFrom(ds.update('fl-3', { ...fl3, costos: '$1' }));
       expect(editada.costos).toBe('$1');
-      expect(await codigoDeError(firstValueFrom(ds.update('fl-3', { ...fl3, localidadId: 'loc-obera' })))).toBe(5000);
+      expect(await codigoDeError(firstValueFrom(ds.update('fl-3', { ...fl3, localidadId: 'loc-obera' })))).toBe(4072);
     });
   });
 });
@@ -146,10 +219,10 @@ describe('FichasLocalesMockDataSource · semillas según la fuente de adopciones
     expect(new FichasLocalesMockDataSource().fuenteSimulada).toBeTrue();
   });
 
-  it('con adopciones en mock (todo-mock) conserva las 8 semillas', async () => {
+  it('con adopciones en mock (todo-mock) conserva las 9 semillas', async () => {
     overrides['adopciones'] = 'mock';
     const lista = await firstValueFrom(new FichasLocalesMockDataSource().list());
-    expect(lista.map((f) => f.id)).toEqual(['fl-1', 'fl-2', 'fl-3', 'fl-4', 'fl-5', 'fl-6', 'fl-7', 'fl-8']);
+    expect(lista.map((f) => f.id)).toEqual(['fl-1', 'fl-2', 'fl-3', 'fl-4', 'fl-5', 'fl-6', 'fl-7', 'fl-8', 'fl-9']);
   });
 
   it('forzado con adopciones reales arranca vacío, y sigue permitiendo crear y leer lo creado', async () => {

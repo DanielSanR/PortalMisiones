@@ -1,4 +1,5 @@
 import { firstValueFrom } from 'rxjs';
+import { adopcionesDeshabilitadas$, registrarFichas } from '@core/mocks/fichas-activas.mock';
 import { AdopcionFormValue } from '../models/adopcion.vm';
 import { AdopcionesMockDataSource } from './adopciones.mock.datasource';
 
@@ -45,6 +46,33 @@ describe('AdopcionesMockDataSource — errores con el status del backend', () =>
 
     expect(err?.status).toBe(400);
     expect(err?.error?.code).toBe(4012);
+  });
+
+  describe('deshabilitar y sus fichas', () => {
+    afterEach(() => registrarFichas([]));
+
+    it('con una ficha publicada pero inactiva → 409 con código 4077 y no cambia nada', async () => {
+      const { id } = await firstValueFrom(ds.create(form({ plantillaId: 'pt-2' })));
+      registrarFichas([{ id: 'f', activa: false, adopcionId: id, publicada: true }]);
+
+      const err = await rechazo(firstValueFrom(ds.deshabilitar(id)));
+
+      expect(err?.status).toBe(409);
+      expect(err?.error?.code).toBe(4077);
+      expect((await firstValueFrom(ds.getById(id))).habilitada).toBeTrue();
+    });
+
+    it('la baja avisa para que se despubliquen; el PUT que la apaga no', async () => {
+      const { id } = await firstValueFrom(ds.create(form({ plantillaId: 'pt-2' })));
+      const bajas: string[] = [];
+      const suscripcion = adopcionesDeshabilitadas$.subscribe((x) => bajas.push(x));
+
+      await firstValueFrom(ds.update(id, form({ plantillaId: 'pt-2', habilitada: false })));
+      expect(bajas).not.toContain(id);
+      await firstValueFrom(ds.deshabilitar(id));
+      expect(bajas).toContain(id);
+      suscripcion.unsubscribe();
+    });
   });
 
   it('adopción inexistente → 404 con código 4073', async () => {

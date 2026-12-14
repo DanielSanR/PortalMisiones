@@ -525,6 +525,7 @@ $pill-tones: (
     inactive:     (--theme-surface-sunken, --theme-text-secondary, --theme-border-primary, --theme-text-tertiary),
     borrador:     (--theme-estado-borrador-bg, --theme-estado-borrador-text, --theme-estado-borrador-border, --theme-estado-borrador-icon),
     revision:     (--theme-estado-revision-bg, --theme-estado-revision-text, --theme-estado-revision-border, --theme-estado-revision-icon),
+    rechazado:    (--theme-estado-rechazado-bg, --theme-estado-rechazado-text, --theme-estado-rechazado-border, --theme-estado-rechazado-icon),
     publicado:    (--theme-estado-publicado-bg, --theme-estado-publicado-text, --theme-estado-publicado-border, --theme-estado-publicado-icon),
     despublicado: (--theme-estado-despublicado-bg, --theme-estado-despublicado-text, --theme-estado-despublicado-border, --theme-estado-despublicado-icon),
 );

@@ -1,30 +1,30 @@
 /**
- * Forma "cruda" del feedback ciudadano tal como lo entregaría una fuente (hoy: el mock en
- * memoria del feature). Cuando exista el endpoint real, este contrato se ajusta al DTO del
- * backend y el mapper absorbe la diferencia sin tocar facade/componentes.
+ * Contrato de `/api/procedure-feedback` (backend `dev` @ `cd1c702`, `ProcedureFeedbackController` /
+ * `ProcedureFeedbackService`). Las respuestas van dentro de `ResponseDTO`; el listado no pagina.
  */
-export interface FeedbackDTO {
-  id: number;
-  tramiteId: string;
-  tramiteTitulo?: string;
-  organismoNombre?: string;
-  esUtil: boolean;
-  comentario: string | null;
-  /** ISO 8601. */
-  fechaFeedback: string;
+export type ModerationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface ProcedureFeedbackResponseDTO {
+  id: string;
+  /** Ficha por localidad (`OrganismProcedureLocation`) sobre la que se opinó. Solo el id, sin nombre. */
+  otlId: string;
+  /** Organismo de esa ficha. Solo el id, sin nombre. */
+  organismId: string;
+  useful: boolean;
+  /** Texto libre de la ciudadanía, hasta 2000 caracteres. Puede no venir, o traer solo espacios. */
+  comment: string | null;
+  moderationStatus: ModerationStatus;
+  /** `LocalDateTime` sin zona: ver `core/utils/hora-del-servidor.utils.ts`. */
+  submittedAt: string | null;
+  /** Id de quien la moderó por última vez, sin nombre: no se muestra. */
+  reviewedById: string | null;
+  /** `LocalDateTime` sin zona. `null` mientras está pendiente. */
+  reviewedAt: string | null;
 }
 
-/** Una página de feedback + el total tras filtrar. */
-export interface FeedbackPaginaDTO {
-  data: FeedbackDTO[];
-  total: number;
-}
-
-/** Indicadores agregados del feedback. */
-export interface FeedbackStatsDTO {
-  total: number;
-  totalUtil: number;
-  totalNoUtil: number;
-  totalConComentario: number;
-  porcentajeUtil: number;
+/** Filtros del endpoint. Sin `status`, el backend devuelve solo las pendientes: se manda siempre. */
+export interface ProcedureFeedbackQueryDTO {
+  status: ModerationStatus;
+  organismId?: string;
+  otlId?: string;
 }

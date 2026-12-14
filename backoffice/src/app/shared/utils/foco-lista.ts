@@ -2,6 +2,26 @@ import { DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { timer } from 'rxjs';
 
+/**
+ * El control que abre un diálogo: el botón del `mat-menu` abierto (el "⋮"), si la acción salió de su menú, o el que
+ * tiene el foco. La opción del menú no sirve para devolverle el foco: se destruye al cerrarse el menú. Se llama ANTES
+ * de abrir el diálogo.
+ */
+export function controlDeOrigen(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('.mat-mdc-menu-trigger[aria-expanded="true"]')
+    ?? (document.activeElement as HTMLElement | null);
+}
+
+/**
+ * Tras una acción que dejó su fila en la lista: si el foco quedó suelto en `<body>` (el botón estaba deshabilitado por la
+ * fila ocupada cuando el diálogo quiso devolvérselo), vuelve a `origen`. Si alguien ya lo movió, no lo toca.
+ */
+export function devolverFoco(origen: HTMLElement | null, destroyRef: DestroyRef): void {
+  timer(0).pipe(takeUntilDestroyed(destroyRef)).subscribe(() => {
+    if (document.activeElement === document.body && origen?.isConnected) origen.focus();
+  });
+}
+
 /** Fila de `app-shared-table` (mat-table). El árbol de categorías pasa su propio selector. */
 const FILA_TABLA = 'tr.mat-mdc-row';
 const CONTROL_FOCUSABLE = 'button:not([disabled]), a[href]';

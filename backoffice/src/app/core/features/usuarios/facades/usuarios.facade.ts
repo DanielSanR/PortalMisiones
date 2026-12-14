@@ -117,7 +117,10 @@ export class UsuariosFacade {
   asignarRol(id: string, form: AsignacionRolFormValue): Observable<UsuarioVM> {
     return this.usuarios.asignarRol(id, form).pipe(
       tap((actualizado) =>
-        this._usuarios$.next(this._usuarios$.value.map((u) => (u.id === id ? { ...u, rol: actualizado.rol ?? u.rol } : u)))
+        this._usuarios$.next(this._usuarios$.value.map((u) => (
+          u.id === id && (actualizado.rol || actualizado.rolPropio)
+            ? { ...u, rol: actualizado.rol, rolPropio: actualizado.rolPropio }
+            : u)))
       )
     );
   }

@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, Input, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { BehaviorSubject, Observable, catchError, combineLatest, distinctUntilChanged, filter, map, of, startWith, switchMap } from 'rxjs';
+import { BehaviorSubject, Observable, catchError, combineLatest, distinctUntilChanged, filter, map, of, startWith, switchMap, tap } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { EstadoBadgeComponent } from '@shared/components/estado-badge/estado-badge.component';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
@@ -43,6 +43,7 @@ type EstadoLista =
 export class FichasDeAdopcionComponent {
   private readonly facade = inject(FichasLocalesFacade);
   private readonly adopcionId$ = new BehaviorSubject<string>('');
+  private readonly revision$ = new BehaviorSubject<unknown>(null);
   private readonly recargar$ = new BehaviorSubject<void>(undefined);
 
   @Input({ required: true }) set adopcionId(valor: string) {
@@ -59,6 +60,14 @@ export class FichasDeAdopcionComponent {
    */
   @Input() habilitada = true;
 
+  /** Cualquier valor que cambie cuando el padre guarda la adopción: se vuelve a leer, porque su vigencia pudo cambiar. */
+  @Input() set revision(valor: unknown) {
+    this.revision$.next(valor);
+  }
+
+  /** Cuántas fichas publicadas tiene; `null` mientras no se sabe (cargando o con error). */
+  @Output() readonly publicadas = new EventEmitter<number | null>();
+
   readonly rutaDetalle = RUTA_DETALLE_FICHA;
   readonly rutaNueva = RUTA_NUEVA_FICHA;
   readonly crearFicha = CREAR_FICHA_ACCESS;
@@ -69,6 +78,7 @@ export class FichasDeAdopcionComponent {
   readonly estado$: Observable<EstadoLista> = combineLatest([
     this.adopcionId$.pipe(filter(Boolean), distinctUntilChanged()),
     this.recargar$,
+    this.revision$.pipe(distinctUntilChanged()),
   ]).pipe(
     switchMap(([id]) => this.facade.getDeAdopcion(id).pipe(
       map(({ fichas, motivoNoVigente, sinContenido }): EstadoLista => ({
@@ -76,6 +86,9 @@ export class FichasDeAdopcionComponent {
       })),
       catchError(() => of<EstadoLista>({ tipo: 'error' })),
       startWith<EstadoLista>({ tipo: 'cargando' }),
+    )),
+    tap((estado) => this.publicadas.emit(
+      estado.tipo === 'ok' && !estado.sinContenido ? estado.fichas.filter((f) => f.estado === 'PUBLICADO').length : null,
     )),
   );
 

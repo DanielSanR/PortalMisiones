@@ -166,7 +166,6 @@ const FORMULARIO_A_MANO = {
 const FORMULARIOS_A_MANO = [
   // Filtros de una lista con paginado en servidor: no son formularios de envío.
   'src/app/pages/auditoria/list/auditoria-list.component.ts',
-  'src/app/pages/feedback/list/feedback-list.component.ts',
   // Excepción cerrada: edición concurrente por versión.
   'src/app/pages/tramites/fichas/form/ficha-form.component.ts',
 ];
@@ -303,7 +302,7 @@ module.exports = {
 
     {
       // Pantallas: lo que ya está extraído a `@shared/utils` no se reintroduce (0 violaciones desde 2026-11-20).
-      // Las listas con paginado en servidor (auditoría, feedback) no usan `sort$` / `pageIndex$`: no chocan.
+      // Las listas con paginado en servidor (auditoría) no usan `sort$` / `pageIndex$`: no chocan.
       files: ['src/app/pages/**/*.ts'],
       excludedFiles: ['src/app/pages/pages.module.ts', 'src/app/pages/**/*.rutas.ts'],
       rules: { 'no-restricted-syntax': ['error', STYLE_URLS, SNACKBAR_DIRECTO, LISTA_A_MANO, RUTA_LITERAL, FORMULARIO_A_MANO] },

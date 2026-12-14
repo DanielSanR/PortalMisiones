@@ -1,5 +1,5 @@
 import { UserRole } from '@core/enums/user-role.enum';
-import { confirmacionDeEstado, mensajeDeEliminar, ofreceCambioDePassword } from './usuario-acciones';
+import { confirmacionDeEstado, mensajeDeEliminar, ofreceCambioDePassword, ofreceGestionDeCuenta } from './usuario-acciones';
 
 describe('usuario-acciones', () => {
   describe('ofreceCambioDePassword', () => {
@@ -12,6 +12,31 @@ describe('usuario-acciones', () => {
       expect(ofreceCambioDePassword(UserRole.AGENT)).toBeTrue();
       expect(ofreceCambioDePassword(null)).toBeTrue();
       expect(ofreceCambioDePassword(undefined)).toBeTrue();
+    });
+  });
+
+  describe('ofreceGestionDeCuenta (email, estado y borrado)', () => {
+    const { SUPERADMIN, ADMIN_BACKOFFICE, ADMIN_ORGANIZATION, MANAGER, AGENT, USER } = UserRole;
+
+    it('un Super Administrador gestiona todas', () => {
+      for (const rol of [SUPERADMIN, ADMIN_BACKOFFICE, ADMIN_ORGANIZATION, AGENT, null]) {
+        expect(ofreceGestionDeCuenta(SUPERADMIN, rol)).withContext(`${rol}`).toBeTrue();
+      }
+    });
+
+    it('un Administrador de Backoffice no gestiona las privilegiadas (403 4029), tampoco la suya', () => {
+      expect(ofreceGestionDeCuenta(ADMIN_BACKOFFICE, SUPERADMIN)).toBeFalse();
+      expect(ofreceGestionDeCuenta(ADMIN_BACKOFFICE, ADMIN_BACKOFFICE)).toBeFalse();
+      for (const rol of [ADMIN_ORGANIZATION, MANAGER, AGENT, USER, null]) {
+        expect(ofreceGestionDeCuenta(ADMIN_BACKOFFICE, rol)).withContext(`${rol}`).toBeTrue();
+      }
+    });
+
+    it('un Administrador de Organismo gestiona las que lista; otro rol (o uno propio), ninguna', () => {
+      expect(ofreceGestionDeCuenta(ADMIN_ORGANIZATION, AGENT)).toBeTrue();
+      for (const operador of [MANAGER, AGENT, USER, null, undefined]) {
+        expect(ofreceGestionDeCuenta(operador, AGENT)).withContext(`${operador}`).toBeFalse();
+      }
     });
   });
 

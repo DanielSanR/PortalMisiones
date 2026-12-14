@@ -1,7 +1,8 @@
 import { FormControl, FormGroup } from '@angular/forms';
 import { FichaSinContenidoError } from '@features/fichas-locales';
 import {
-  FALLBACK_ACCION, FALLBACK_FICHA, TEXTO_EDICION_CONCURRENTE, TEXTO_FICHA_SIN_CONTENIDO, TEXTO_5000_GUARDADO, TEXTO_ADOPCION_NO_VIGENTE, TEXTO_FICHA_INEXISTENTE, TEXTO_LOCALIDAD_INEXISTENTE,
+  FALLBACK_ACCION, FALLBACK_FICHA, TEXTO_EDICION_CONCURRENTE, TEXTO_FICHA_SIN_CONTENIDO, TEXTO_ADOPCION_NO_VIGENTE,
+  TEXTO_FICHA_INEXISTENTE, TEXTO_LOCALIDAD_DUPLICADA, TEXTO_LOCALIDAD_INEXISTENTE, TEXTO_SLUG_DUPLICADO,
   entidadInexistente, mensajeErrorAccion, mensajeErrorGuardado,
 } from './ficha-save-error';
 
@@ -22,28 +23,27 @@ describe('errores de guardado de la ficha', () => {
     form = new FormGroup({ slug: new FormControl('obtener-licencia-posadas') });
   });
 
-  it('el 5000 del alta/edición sugiere el duplicado posible, no el texto genérico del backend', () => {
+  it('un 5000 es un error del servidor: no habla de duplicados', () => {
     const texto = mensajeErrorGuardado(error(5000, 500), form);
-    expect(texto).toBe(TEXTO_5000_GUARDADO);
-    expect(texto).toBe('Puede que esa localidad ya tenga una ficha de este trámite (activa o desactivada) o que el slug ya esté en uso: '
-      + 'revisalo en Fichas por localidad. Si no es eso, recargá e intentá de nuevo.');
-    expect(texto).not.toContain('Contacte al administrador');
-    expect(texto).toContain('ya tenga una ficha');
-    expect(texto).toContain('desactivada');
-    expect(texto).toContain('slug');
-    // Sigue cubriendo las otras causas del 500 genérico.
-    expect(texto).toContain('recargá');
-    // No se sabe cuál de los dos duplicados fue: no se marca ningún campo.
+    expect(texto).toContain('El servidor tuvo un error');
+    expect(texto).not.toContain('slug');
+  });
+
+  it('4072 por la localidad: va al banner, sin marcar el slug ni mostrar el texto del backend', () => {
+    const texto = mensajeErrorGuardado(error(4072, 409,
+      'El objeto OrganismProcedureLocation con el identificador '
+      + '3f2c8a10-0000-4000-8000-000000000001:3f2c8a10-0000-4000-8000-000000000002 existe.'), form);
+    expect(texto).toBe(TEXTO_LOCALIDAD_DUPLICADA);
+    expect(texto).toContain('ya tiene otra ficha activa');
     expect(form.controls['slug'].errors).toBeNull();
   });
 
-  it('un 409 4072 (duplicado, si el backend lo llega a mandar para fichas) nombra los dos duplicados posibles', () => {
-    const texto = mensajeErrorGuardado(error(4072, 409, 'El objeto OrganismProcedureLocation con el identificador x existe.'), form);
-    expect(texto).toBe('Esa localidad ya tiene una ficha de este trámite (activa o desactivada) o el slug ya está en uso. '
-      + 'Revisalo en Fichas por localidad.');
+  it('4072 por el slug: marca el campo y avisa que puede ser de otro organismo', () => {
+    const texto = mensajeErrorGuardado(
+      error(4072, 409, 'El objeto OrganismProcedureLocation con el identificador obtener-licencia-posadas existe.'), form);
+    expect(form.controls['slug'].errors).toEqual({ server: TEXTO_SLUG_DUPLICADO });
     expect(texto).not.toContain('OrganismProcedureLocation');
-    // No se sabe cuál de los dos UNIQUE fue: no se marca el slug.
-    expect(form.controls['slug'].errors).toBeNull();
+    expect(TEXTO_SLUG_DUPLICADO).toContain('otro organismo');
   });
 
   it('el 404 de la adopción (no vigente, deshabilitada o inexistente) tiene mensaje propio, nunca el del backend', () => {

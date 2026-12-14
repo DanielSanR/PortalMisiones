@@ -23,8 +23,9 @@ import { AsignacionRolFormValue, UsuarioFormValue, UsuarioVM } from '../models/u
  *  - `update` → NO DISPONIBLE: el backend no tiene edición de perfil/rol (`PUT /api/user/{id}` es la baja
  *    lógica). `soportaEdicion = false`, la lista no ofrece "Editar".
  *  - `deleteDefinitive` → NO DISPONIBLE hasta G-13 (hoy siempre 500 por la FK de `user_role_assignments`).
- * ⚠️ G-13: los `GET` (lista y por id) siguen trayendo `role: null` y nunca nombre ni organismo; el mapper
- *    los deja vacíos. Los `POST` (alta y asignación de rol) sí devuelven `role`.
+ * Desde `cd1c702` los `GET` (lista y por id) traen `role` y `activeAssignments`, como los `POST`.
+ * ⚠️ G-13: siguen sin nombre ni organismo; el mapper los deja vacíos. Un usuario sin asignación vigente (p. ej. con su
+ *    rol desactivado) hace fallar la lista ENTERA con 403 `4029`.
  */
 @Injectable()
 export class UsuariosHttpDataSource extends UsuariosDataSource {

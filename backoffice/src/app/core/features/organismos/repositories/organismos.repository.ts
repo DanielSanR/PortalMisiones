@@ -8,8 +8,9 @@ import { OrganismoFormValue, OrganismoOption, OrganismoVM } from '../models/orga
 export class OrganismosRepository {
   constructor(@Inject(ORGANISMOS_DS) private ds: OrganismosDataSource) {}
 
-  list(): Observable<OrganismoVM[]> {
-    return this.ds.list();
+  /** `avisaLaPantalla`: ver `OrganismosDataSource.list`. */
+  list(opciones?: { avisaLaPantalla: boolean }): Observable<OrganismoVM[]> {
+    return this.ds.list(opciones);
   }
 
   /** Opciones (solo activos) para selects de otros features. */

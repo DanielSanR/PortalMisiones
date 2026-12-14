@@ -2,6 +2,7 @@ import { ROLE_TO_SPANISH, UserRole } from '../enums/user-role.enum';
 import { PERMISSION_PREREQUISITES } from '../constants/policy-overrides.constants';
 import { AccessRule } from '../models/access-rule.model';
 import { AuthUser } from '../models/auth.model';
+import { humanizarCodigo } from './humanizar-codigo.utils';
 import { organismoDeSesion } from './session.utils';
 
 /** Lo mínimo de la sesión para evaluar autorización. */
@@ -62,7 +63,5 @@ export function evaluateAccess(ctx: AuthzContext, rule: AccessRule | undefined):
  */
 export function resolveRoleLabel(roleCodes: string[], role: UserRole | null): string {
   if (role) return ROLE_TO_SPANISH[role];
-  const custom = roleCodes[0];
-  if (!custom) return 'Sin rol asignado';
-  return custom.charAt(0).toUpperCase() + custom.slice(1).toLowerCase().replace(/_/g, ' ');
+  return humanizarCodigo(roleCodes[0] ?? '', 'Sin rol asignado');
 }

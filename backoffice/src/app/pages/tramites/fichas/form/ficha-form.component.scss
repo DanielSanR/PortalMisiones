@@ -41,3 +41,10 @@
     margin-top: var(--theme-space-sm);
   }
 }
+
+// Motivo del rechazo (`.form-aviso`): conserva los saltos de línea de quien lo escribió.
+.fichaform-rechazo {
+  margin-top: var(--theme-space-xs);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

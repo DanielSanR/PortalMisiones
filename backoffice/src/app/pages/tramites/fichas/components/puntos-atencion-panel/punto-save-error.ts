@@ -16,6 +16,11 @@ export const CONFLICTOS_PUNTO: ConflictoDeCampo[] = [
     code: API_CODES.ENTITY_NOT_FOUND,
     mensaje: 'La ficha o el punto de atención ya no existe o quedó fuera de tu alcance. Recargá e intentá de nuevo.',
   },
+  {
+    // 409 `4077`: la ficha está desactivada. El panel no lo ofrece, pero la pudo desactivar otra persona mientras tanto.
+    code: API_CODES.PUBLICATION_TRANSITION_INVALID,
+    mensaje: 'La ficha está desactivada: no se le pueden agregar ni editar puntos de atención. Recargá para ver cómo quedó.',
+  },
 ];
 
 export const FALLBACK_PUNTO = 'No se pudo guardar el punto de atención. Intentá de nuevo.';
@@ -31,7 +36,7 @@ export const TEXTO_PUNTO_ERROR_SERVIDOR =
  * Texto del error de GUARDAR un punto de atención (alta o edición), ya traducido. SIEMPRE un texto propio: el
  * `message` del backend no se muestra nunca.
  * - 403 / `4029` → sin permiso.
- * - `4012` y 404 / `4073` → `CONFLICTOS_PUNTO`.
+ * - `4012`, `4077` (ficha desactivada) y 404 / `4073` → `CONFLICTOS_PUNTO`.
  * - 5xx / `5000` → error del servidor.
  * - El resto → el texto propio compartido según el tipo de error (`textoDeErrorHttp`: sin conexión, sesión
  *   vencida, 409/400 sin código conocido) o `FALLBACK_PUNTO`.

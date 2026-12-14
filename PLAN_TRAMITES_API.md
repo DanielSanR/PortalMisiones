@@ -3,6 +3,14 @@
 Fecha: 2026-10-13 · Backend leído desde `origin/dev` @ `23fd8f9` · Front: working tree de `feat/abm-secciones`.
 Estado: **propuesta para revisar**. No hay código escrito.
 
+> **Actualización 2026-12-14:** contrato (§1.1, §1.3 a §1.6), flujos (§4.2), riesgos (§6), preguntas (§7) y estado (§9)
+> revisados contra `origin/dev` @ `cd1c702` (20 commits sobre `586b670`; migraciones hasta `V2.35`). Cambia el workflow:
+> hay `RECHAZADO` con motivo y `DESPUBLICADO` es final (no se republica); la unicidad vale solo entre fichas activas, con
+> el slug único en la provincia; deshabilitar una adopción despublica sus fichas; hay historial de versiones. Probado
+> contra el backend local (`e2e/tramos/01_fichas.py` y `03_adopciones_y_usuarios.py`). **Staging sigue en `586b670`**: la
+> rama `feat/alinear-backend-cd1c702` no se sube hasta que el backend despliegue `cd1c702`. Lo marcado 🆕 en §1 con esa
+> revisión es de este tramo.
+>
 > **Actualización 2026-11-19:** contrato (§1), riesgos (§6), preguntas (§7) y estado (§9) revisados contra
 > `origin/dev` @ `586b670` (13 commits sobre `58d383a`; migraciones hasta `V2.31`). Resueltos en `dev`: **G-1** (response
 > completo de la ficha y filtro por adopción), **G-2** (organismo en `/api/auth/me`), G-6 (`4072` → 409), G-10
@@ -54,8 +62,8 @@ Estado: **propuesta para revisar**. No hay código escrito.
   - Sin permiso → 403. Sin token → 401, código `4025`.
   - Usuario sin asignación vigente o rol de organismo sin organismo → 403, código `4029`.
   - **Excepción no manejada o error de base de datos → 500, código `5000`.** En `58d383a` las fichas ya responden
-    404 `4073` ("no existe" o fuera de alcance) y 409 `4077` (transición inválida); siguen en 500 una violación de las
-    constraints únicas (G-9), un id que no es UUID y un body ilegible (G-18). 🆕 Desde `586b670`, un campo obligatorio
+    404 `4073` ("no existe" o fuera de alcance) y 409 `4077` (transición inválida); 🆕 desde `cd1c702`, un duplicado
+    responde 409 `4072` (antes 500). Siguen en 500 un id que no es UUID y un body ilegible (G-18). 🆕 Desde `586b670`, un campo obligatorio
     faltante en la ficha responde 400 `4012` (antes 500).
   - 🆕 **Duplicado (`4072`) → 409** desde `586b670` (en staging desde el 2026-11-19; antes 400). Mapear por `code`.
 - **Listados:** ningún endpoint de estos cuatro controllers pagina ni ordena. Devuelven `List<T>` completa dentro del alcance. 🆕 Desde `586b670` hay dos filtros: `?organismProcedureId=` en fichas (§1.4) y `?organismProcedureLocationId=` en puntos de atención (§1.5); el resto se filtra en el cliente (G-7).
@@ -85,7 +93,7 @@ Estado: **propuesta para revisar**. No hay código escrito.
 | GET | `/{id}` | `READ_ADOPTION` | fuera del alcance → 404 `4073` |
 | POST | `/` | `CREATE_ADOPTION` | |
 | PUT | `/{id}` | `UPDATE_ADOPTION` | reemplazo total |
-| DELETE | `/{id}` | `DELETE_ADOPTION` | pone `enabled=false` |
+| DELETE | `/{id}` | `DELETE_ADOPTION` | pone `enabled=false` y 🆕 despublica sus fichas `PUBLICADO` (`cd1c702`) |
 
 - **Request:** `procedureTemplateId*` (plantilla activa), `organismId*` (organismo activo), `ownerOrganismId?`, `enabled*`, `effectiveFrom*` (`LocalDateTime` sin zona), `effectiveTo?`.
 - **Response:** los mismos campos más `id`. Solo ids.
@@ -94,7 +102,8 @@ Estado: **propuesta para revisar**. No hay código escrito.
   - `effectiveTo` tiene que ser posterior a `effectiveFrom` → si no, `4012`.
   - No puede haber dos adopciones habilitadas de la misma plantilla en el mismo organismo con vigencias solapadas → **409 `4080`**. Desde `58d383a` el código trae mensaje ("No se puede activar una adopción de plantilla porque se superpone en vigencia con otra adopción del mismo organismo."); el front igual lo traduce.
   - La consulta de solapamiento ya no da 500 al crear o editar una adopción habilitada (G-15, casts en `findOverlappingEnabled`; resuelto en `dev`, sin verificar todavía con el e2e).
-- **Pendiente en el backend:** deshabilitar o vencer una adopción **no despublica sus fichas** (G-9). 🆕 Desde `586b670` (`1888e1a`) la búsqueda y el detalle públicos sí filtran por vigencia, y no se pueden crear ni editar fichas sobre una adopción no vigente (§1.4).
+- 🆕 **Baja en cascada** (`cd1c702`, `022c857`; probado): el `DELETE` pasa cada ficha `PUBLICADO` a `DESPUBLICADO`, con su versión y su auditoría; borradores, en revisión y rechazadas no se tocan. Como `DESPUBLICADO` es final, rehabilitar o adoptar de nuevo **no** las devuelve al portal. Si una ficha está publicada pero inactiva → **409 `4077`** y no cambia nada (G-41): primero hay que despublicarla con el `DELETE` de la ficha.
+- **Pendiente en el backend:** el `PUT` con `enabled: false` y el vencimiento por fecha **no** despublican (G-9). Desde `586b670` (`1888e1a`) la búsqueda y el detalle públicos sí filtran por vigencia, y no se pueden crear ni editar fichas sobre una adopción no vigente (§1.4).
 - El listado devuelve las adopciones habilitadas sin mirar las fechas: incluye las que todavía no empezaron y las vencidas.
 
 ### 1.4 `/api/organism-procedure-location` — ficha por localidad (OTL)
@@ -106,24 +115,30 @@ Estado: **propuesta para revisar**. No hay código escrito.
 | PUT | `/{id}` | `UPDATE_VARIANT` | reemplazo total **salvo el estado**: desde `58d383a` ya no aplica `publicationStatus` (R-1 resuelto; el campo sigue en el DTO y se ignora); versión N+1 |
 | POST | `/{id}/submit-review` | `UPDATE_VARIANT` | → `EN_REVISION` |
 | POST | `/{id}/publish` | `PUBLISH_VARIANT` | → `PUBLICADO` |
+| POST | 🆕 `/{id}/reject` | `PUBLISH_VARIANT` | → `RECHAZADO`; cuerpo `{ "reason": "…" }` obligatorio (vacío → 400 `4012`) |
 | POST | `/{id}/unpublish` | `PUBLISH_VARIANT` | → `DESPUBLICADO` |
-| DELETE | `/{id}` | **`UPDATE_VARIANT`** | pone `active=false`; si estaba publicada → `DESPUBLICADO` |
+| DELETE | `/{id}` | **`UPDATE_VARIANT`** | pone `active=false`; si estaba publicada → `DESPUBLICADO`; 🆕 genera versión |
+| GET | 🆕 `/{id}/versions` | `READ_VARIANT` | historial, de la primera versión a la última |
 
 - **Request** (🆕 `586b670`): `organismProcedureId*`, `locationId*`, `slug*`, `active*`, `url?`, `requirements?`, `costs?`, `publicationStatus` (se ignora en el `POST` y en el `PUT`). Si falta un obligatorio → **400 `4012`** con el detalle por campo. *(Hasta `58d383a`: sin validaciones, y un campo NOT NULL faltante daba 500.)*
-- **Response** (🆕 `586b670`, G-1 ✅): `id, organismProcedureId, locationId, slug, url, requirements, costs, publicationStatus, active, currentVersionNumber`, en el listado, el detalle, el alta, la edición y las transiciones. Sin nombres (trámite, organismo, localidad), fechas ni `lockVersion`: se resuelven por id. *(Hasta `58d383a`: solo `id, slug, publicationStatus, active, currentVersionNumber`.)*
+- **Response** (🆕 `586b670`, G-1 ✅): `id, organismProcedureId, locationId, slug, url, requirements, costs, publicationStatus, active, currentVersionNumber` y 🆕 `rejectionReason` (`cd1c702`), en el listado, el detalle, el alta, la edición y las transiciones. Sin nombres (trámite, organismo, localidad), fechas ni `lockVersion`: se resuelven por id. *(Hasta `58d383a`: solo `id, slug, publicationStatus, active, currentVersionNumber`.)*
 - 🆕 **Vigencia de la adopción** (`586b670`, `1888e1a`): `POST` y `PUT` responden **404 `4073`** si la adopción está deshabilitada, todavía no empezó o venció. Es el mismo código que "no existe" y también bloquea la edición de fichas existentes (G-27). Las transiciones y el `DELETE` no la validan.
-- **Transiciones permitidas.** Las inválidas responden **409 `4077`** ("La transición de publicación solicitada no es válida desde el estado actual."; antes de `58d383a`, 500 `5000`):
+- **Transiciones permitidas** (🆕 `cd1c702`, `V2.35`; probado). Las inválidas responden **409 `4077`**:
 
-| Estado | `submit-review` | `publish` | `unpublish` | Sin endpoint |
+| Estado | `submit-review` | `publish` | `reject` | `unpublish` |
 |---|---|---|---|---|
-| `BORRADOR` | → `EN_REVISION` | ✗ | → `DESPUBLICADO` | — |
-| `EN_REVISION` | ✗ | → `PUBLICADO` | ✗ | → `BORRADOR` (rechazar) |
-| `PUBLICADO` | ✗ | ✗ | → `DESPUBLICADO` | — |
-| `DESPUBLICADO` | ✗ | → `PUBLICADO` (sin revisión) | ✗ | → `BORRADOR` |
+| `BORRADOR` | → `EN_REVISION` | ✗ | ✗ | ✗ |
+| `EN_REVISION` | ✗ | → `PUBLICADO` | → `RECHAZADO` | ✗ |
+| `RECHAZADO` | → `EN_REVISION` | ✗ | ✗ | ✗ |
+| `PUBLICADO` | ✗ | ✗ | ✗ | → `DESPUBLICADO` |
+| `DESPUBLICADO` (final) | ✗ | ✗ | ✗ | ✗ |
 
-- **Versionado:** `otl_versions` sin endpoint de lectura.
+  - `publish` y `unpublish` de una ficha **inactiva** → 409 `4077`. `submit-review` y `reject` no miran `active` (leído en el código).
+  - Una despublicada no vuelve al portal: se desactiva y se crea otra ficha para esa localidad.
+  - El motivo del rechazo se copia a todas las versiones posteriores, también a la publicada (G-42): se muestra solo si el estado es `RECHAZADO`.
+- **Versionado:** cada alta, edición, transición, rechazo y `DELETE` suma una versión. 🆕 `GET /{id}/versions` devuelve `{ id, versionNumber, slug, url, requirements, costs, publicationStatus, rejectionReason, active, createdById, createdAt }`. `createdById` llega siempre en `null` (nadie lo escribe; leído en el código, G-8).
 - **Concurrencia:** la ficha tiene `@Version` (`lock_version`, `V2.27`) y hay un handler → **409 `4091`** ("El recurso fue modificado por otro usuario."). Pero `lockVersion` no viaja en el request ni en el response, así que entre dos ediciones sucesivas **la última escritura sigue ganando**; solo se detectan dos transacciones simultáneas (y probablemente como 500: G-8).
-- **Unicidad (`V2.27`):** `UNIQUE (organism_procedure_id, location_id)` y `UNIQUE (slug, organism_procedure_id)`. No hay validación previa: una violación sale como 500 (G-9). El slug **no** es único global, y dos fichas publicadas con el mismo slug (de adopciones distintas) rompen el detalle público, que resuelve solo por slug.
+- **Unicidad** (🆕 `cd1c702`, `V2.34`; probado): solo entre fichas **activas**. Una por (adopción, localidad) y un slug activo **en toda la provincia**. Chocar al crear, editar o reactivar → 409 `4072`; la localidad y el slug solo se distinguen por el texto del mensaje (G-9).
 
 ### 1.5 `/api/attention-point` — puntos de atención
 | Método | Ruta | Permiso | Notas |
@@ -138,8 +153,9 @@ Estado: **propuesta para revisar**. No hay código escrito.
 - **Errores:**
   - `4012`: latitud fuera de [-90, 90] o longitud fuera de [-180, 180].
   - `4073`: la ficha o el punto no existe o está fuera del alcance.
+  - 🆕 `4077` (409, `cd1c702`): crear o editar un punto de una ficha inactiva.
 
-### 1.6 Permisos por rol según el seed (`dev` @ `586b670`, con `V2.28`, `V2.30` y `V2.31`; staging tiene hasta `V2.30`)
+### 1.6 Permisos por rol según el seed (con `V2.28`, `V2.30` y `V2.31`; sin cambios para trámites en `cd1c702`)
 | Permiso | SA | AB | AO | AGENT | MANAGER |
 |---|---|---|---|---|---|
 | `READ_PROCEDURE` | ✓ | ✓ | ✓ (`V2.31`) | ✗ | ✓ |
@@ -208,8 +224,8 @@ Estado: **propuesta para revisar**. No hay código escrito.
 
 ### 2.3 Lo que se queda sin backend
 - **Conteos:** se calculan en el cliente.
-- **Resumen de feedback:** sigue en mock hasta PPDT-5.15.
-- **Organismo del usuario:** `getOrganismoDelUsuario` da `null` contra el backend real (G-2).
+- **Resumen de feedback:** no existe. 🆕 `cd1c702` trajo la bandeja de moderación (`/api/procedure-feedback`), que es otra pantalla (`BACKEND_API_SPEC.md` §5.6).
+- ~~**Organismo del usuario**~~: llega en `/api/auth/me` desde `586b670` (G-2).
 - **Catálogos del form:** pasan a los repositorios reales (UUID) en lugar de los servicios legacy.
 
 ---
@@ -284,7 +300,7 @@ core/features/
   - "Trámites del organismo": diálogo "Adoptar" (plantilla y vigencia), editar vigencia y deshabilitar.
   - En el detalle: grilla de fichas, "Agregar localidad", editor de ficha (localidad, slug sugerido `slugBase-localidad`, URL, requisitos, costos, activa) y el panel de puntos de atención debajo.
 - **AGENT:** entra por "Fichas por localidad". Edita, gestiona puntos de atención y envía a revisión.
-- **Quien publica (`PUBLISH_VARIANT`):** usa la bandeja "En revisión" para Publicar y Despublicar. "Devolver a borrador" no existe hasta que haya endpoint (G-4).
+- **Quien publica (`PUBLISH_VARIANT`):** usa la bandeja "En revisión" para Publicar o Rechazar con un motivo, y despublica desde la ficha. Quien la carga ve el motivo, corrige y la vuelve a enviar a revisión.
 - **MANAGER:** solo lectura, por permisos.
 
 **Botones por estado** (helper puro con test):
@@ -292,14 +308,18 @@ core/features/
 | Estado | Acciones |
 |---|---|
 | `BORRADOR` | Enviar a revisión |
-| `EN_REVISION` | Publicar |
+| `EN_REVISION` | Publicar · Rechazar (pide el motivo) |
+| `RECHAZADO` | Enviar a revisión |
 | `PUBLICADO` | Despublicar |
-| `DESPUBLICADO` | Republicar |
+| `DESPUBLICADO` | Ninguna: se explica que hay que desactivarla y crear otra |
+
+Una ficha desactivada no ofrece acciones de workflow.
 
 **Avisos y validaciones:**
 - Editar una ficha `PUBLICADO` cambia lo público en el momento (P-6), y hay que avisarlo.
-- "Desactivar" una publicada la despublica, y hay que avisarlo.
-- Validar duplicados de localidad y slug en el cliente.
+- "Desactivar" una publicada la despublica, y hay que avisarlo. Despublicar no se deshace: la confirmación lo dice.
+- Deshabilitar un trámite del organismo despublica sus fichas publicadas: la confirmación lo dice.
+- Validar duplicados de localidad y slug en el cliente, solo contra las fichas **activas**.
 - "Vista previa pública" solo para fichas `PUBLICADO`.
 
 ### 4.3 D-3 configurable
@@ -341,9 +361,10 @@ Cada fase cierra con `ng build`, `lint`, `check:circular`, tests de mappers y pr
 - **R-1:** ~~el `PUT` de la ficha acepta `publicationStatus`~~ ✅ resuelto (`58d383a`, en staging): el `PUT` ya no aplica el estado. El front sigue mandando el estado actual (inofensivo). El `PUT` sin `active` → 500 se cerró en `586b670` (400 `4012`; en staging desde el 2026-11-19).
 - **R-2:** ~~casi todos los errores de las fichas llegan como 500 `5000`~~ mitigado en `dev`: "no existe" → 404 `4073`, transición inválida → 409 `4077`. Quedan en 500 los casos de §1.1.
 - **R-3:** ✅ resuelto (`V2.28` + `V2.30`, ver §0), en staging desde el 2026-11-16.
-- **R-4:** ~~sin UNIQUE de `(adopción, localidad)` ni de slug~~ hay constraints desde `V2.27`, pero sin validación previa (500) y el slug no es único global (G-9).
-- **R-5:** no hay cascada de vigencia hacia las fichas publicadas. Desde `586b670` el portal las filtra por vigencia, pero en el backoffice siguen `PUBLICADO` y su `PUT` responde 404 `4073` (G-27).
+- **R-4:** ✅ resuelto en `cd1c702` (`V2.34`): unicidad entre activas, slug único en la provincia y 409 `4072`. Queda saber qué campo chocó sin leer el texto (G-9).
+- **R-5:** 🟠 desde `cd1c702` hay cascada al deshabilitar con el `DELETE`; no con el `PUT` ni cuando la vigencia vence. Desde `586b670` el portal las filtra por vigencia, pero en el backoffice siguen `PUBLICADO` y su `PUT` responde 404 `4073` (G-27).
 - **R-8 (nuevo, 2026-11-19):** el front de `feat/alinear-backend-586b670` asume el response completo de la ficha. Desplegado contra un backend anterior a `3797fe7`, el form de edición recibiría la ficha sin contenido y lo borraría al guardar; por eso el front detecta ese caso (`sinContenido`), avisa y no deja editar. El front requiere backend >= `586b670`: **mitigado el 2026-11-19**, staging ya lo tiene (`origin/staging` @ `0a555df`).
+- **R-9 (nuevo, 2026-12-14):** el front de `feat/alinear-backend-cd1c702` ofrece "Rechazar", el historial y la moderación de opiniones, que no existen en `586b670` (staging). **No se despliega hasta que el backend suba `cd1c702`** (OPS-1 reabierto). Además `V2.34` crea los índices únicos: si staging ya tiene fichas activas con el mismo slug, la migración falla (a confirmar antes del deploy).
 - **R-6:** listados completos en el cliente. Con mucho volumen va a hacer falta paginación.
 - **R-7:** hay mucho trabajo sin commitear en `feat/abm-secciones`. Conviene commitearlo antes de la fase 1.
 
@@ -357,17 +378,18 @@ Cada fase cierra con `ng build`, `lint`, `check:circular`, tests de mappers y pr
 - **G-3 🟠:** ~~AO no tiene `READ_PROCEDURE`~~ (✅ `V2.31`); AGENT tiene `READ_ADOPTION` (`V2.28`) pero sigue sin `READ_PROCEDURE`, y AB sin `READ_ORGANISM`.
 - **G-4:**
   - ~~Las transiciones inválidas tendrían que responder 4xx con código propio, no 500.~~ ✅ 409 `4077` en `dev`.
-  - Faltan endpoints para `EN_REVISION → BORRADOR` (rechazar, con motivo) y para `DESPUBLICADO → BORRADOR`.
+  - ~~Faltan endpoints para rechazar (con motivo) y para `DESPUBLICADO → BORRADOR`.~~ ✅ `reject` en `cd1c702`; lo segundo se descartó: `DESPUBLICADO` es final.
   - ~~El PUT no debería aceptar `publicationStatus`.~~ ✅ en `dev` (R-1).
 - **G-5 (D-3):** ¿está resuelta o abierta? ¿Qué es una "ficha provincial"? AB no tiene `PUBLISH_VARIANT` ni `READ_VARIANT`.
 - **G-6 ✅:** ~~el `4080` no tiene mensaje~~ y ~~el `4072` responde 400 y no 409~~ (409 desde `586b670`).
 - **G-7 🟠:** paginación y filtros de listados (D-6). En `586b670` salieron los filtros de fichas por adopción y de puntos por ficha.
-- **G-8:** endpoint de versiones (`otl_versions`, FR-BACKOFFICE-07) y `lockVersion` en el contrato (hoy el `4091` no se puede disparar entre dos ediciones sucesivas).
-- **G-9:** ~~unicidad de `(adopción, localidad)` y slug de ficha~~ (constraints en `V2.27`); falta la validación previa (409 en vez de 500), el slug único global y la cascada de vigencia (el filtro de vigencia en el portal salió en `586b670`).
+- **G-8 🟠:** ~~endpoint de versiones (`otl_versions`, FR-BACKOFFICE-07)~~ ✅ `cd1c702`; faltan el autor de cada versión y `lockVersion` en el contrato (hoy el `4091` no se puede disparar entre dos ediciones sucesivas).
+- **G-9 🟠:** ~~unicidad de `(adopción, localidad)` y slug, con 409~~ y ~~cascada al deshabilitar~~ ✅ `cd1c702`. Faltan la cascada por `PUT` y por vencimiento, y un campo que diga qué chocó.
 - **R-3:** ~~migración correctiva de los grants de `V2.20`, `V2.23` y `V2.24`~~ ✅ `V2.28` + `V2.30` en `dev`.
 - **G-24 (nuevo, 2026-11-16):** AGENT puede deshabilitar adopciones por `PUT` y despublicar fichas por `DELETE`; ¿es intencional?
 - **G-27 (nuevo, 2026-11-19):** una adopción no vigente responde 404 `4073` al crear **o editar** sus fichas. ¿Código propio? ¿Se pueden preparar fichas en `BORRADOR` antes del inicio de vigencia?
 - **G-29 (nuevo, 2026-11-19):** el filtro de puntos de atención por ficha devuelve solo activos; ¿cómo se listan los inactivos de una ficha?
+- **G-41 (nuevo, 2026-12-14):** una ficha publicada e inactiva bloquea la baja del trámite del organismo (409 `4077`). ¿La cascada puede despublicarla igual?
 - **G-28 (nuevo, a confirmar):** `slugBase` que se canonicaliza a vacío y plantillas previas sin recanonicalizar.
 
 **A producto o al usuario:**
@@ -395,8 +417,8 @@ permiso y no por rol, y no ofrecer acciones que el backend va a rechazar. Las qu
 | P-3 | **Sin atajo "Enviar y publicar"** (`PUBLICACION_POLICY.permitirEnviarYPublicar = false`, `aprobador = 'organismo'`) | El workflow queda explícito mientras D-3 está abierta. Habilitarlo es un cambio de config |
 | P-4 | **No se muestran plantillas ni adopciones inactivas** | El backend no las lista. Se pide `?includeInactive` (G-7); mientras tanto la UI no promete reactivar |
 | P-5 | Slug de la ficha **sugerido** (`slugBase-slugLocalidad`, con `canonicalizarSlug`) y **editable** | Es el patrón de etiquetas y plantillas. Se valida en el cliente que no esté repetido en la lista visible (mitiga G-9) |
-| P-6 | **Se acepta** que editar una ficha `PUBLICADO` cambie lo público al guardar, con un aviso visible en el form ("Los cambios se verán en el portal al guardar") | Es el comportamiento real del backend. Devolver a revisión requiere backend (G-4) |
-| P-7 | **El resumen de feedback por ficha se oculta** hasta que exista la API (PPDT-5.15) | No mostrar datos de ejemplo como si fueran reales |
+| P-6 | **Se acepta** que editar una ficha `PUBLICADO` cambie lo público al guardar, con un aviso visible en el form ("Los cambios se verán en el portal al guardar") | Es el comportamiento real del backend (igual en `cd1c702`) |
+| P-7 | **El resumen de feedback por ficha se oculta** hasta que exista la API (PPDT-5.15). *(2026-12-14: la API llegó en `cd1c702`, con su propia pantalla de moderación; en la ficha sigue sin mostrarse)* | No mostrar datos de ejemplo como si fueran reales |
 | P-8 | Puntos de atención con **lat/long manuales** (validación de rango y hasta 6 decimales) y un link **"Ver en mapa"** (OpenStreetMap) | Está en el alcance de PPDT-5.7 y no suma dependencias |
 
 **Decisiones técnicas que acompañan el plan:**
@@ -417,20 +439,20 @@ permiso y no por rol, y no ofrecer acciones que el backend va a rechazar. Las qu
 | **0 · Preparación** | `c194f43` | — | `FeatureKey`, permisos, `API_CODES`, pedidos G-1 a G-12 y R-3 en `PEDIDOS_BACKEND.md` | Respuestas del backend |
 | **1 · Plantillas** | `c194f43` | **real** | Feature `plantillas` (`/api/procedure-template`): lista, form, detalle, nav, rutas y comando "Crear plantilla" | ~~G-10, G-6~~ ✅ en `586b670`; P-4 (`?includeInactive`), G-28 |
 | **2 · Adopciones** | `4d8f34c` | **real** en staging y prod (desde OPS-1, 2026-11-16) | Feature `adopciones` (`/api/organism-procedure`): lista, detalle con vigencia, diálogo "Adoptar" (es-AR); "Adoptar" con `READ_ORGANISM` o con organismo en la sesión (P-2, G-2) | ~~Deploy de `586b670` para que AO adopte (G-2 + `V2.31`)~~ ✅ 2026-11-19; G-3 (AB sin `READ_ORGANISM`), G-11 |
-| **3 · Fichas + workflow** | `bbb3b52` | **real** en staging y prod (rama `feat/alinear-backend-586b670`) | Feature `fichas-locales` (`/api/organism-procedure-location`): lista con tab "En revisión", form, detalle, badge de cuatro estados, workflow por `PUBLISH_VARIANT`; PUT con el estado actual (R-1); filtro `?organismProcedureId=` | ~~Deploy de `586b670` en staging~~ ✅ 2026-11-19 (OPS-1 cumplido de nuevo); G-4 (rechazar / volver a borrador), G-5 (D-3), G-9, G-12, G-27 |
+| **3 · Fichas + workflow** | `bbb3b52` | **real** en staging y prod (rama `feat/alinear-backend-586b670`) | Feature `fichas-locales` (`/api/organism-procedure-location`): lista con tab "En revisión", form, detalle, badge de estado, workflow por `PUBLISH_VARIANT`; 🆕 rechazo con motivo, historial de versiones y estado final (`feat/alinear-backend-cd1c702`); PUT con el estado actual (R-1); filtro `?organismProcedureId=` | ~~Deploy de `586b670` en staging~~ ✅ 2026-11-19 (OPS-1 cumplido de nuevo); ~~G-4~~ ✅ `cd1c702`; deploy de `cd1c702`, G-5 (D-3), G-9, G-12, G-27 |
 | **4 · Puntos de atención** | `bbb3b52` | **real** en staging y prod, junto con fichas | Feature `puntos-atencion` (`/api/attention-point`): panel en el detalle de la ficha, diálogo con lat/long y "Ver en mapa" (P-8); filtro `?organismProcedureLocationId=` | ~~Deploy de `586b670`~~ ✅ 2026-11-19; G-29 (el filtro no trae los inactivos) |
 | **5 · Limpieza** | sin commitear | — | Retirados `core/features/tramites`, pantallas `pages/tramites/{list,create,detail}`, `tramite.service`/`tramite.model`/`dashboard.model`, servicios legacy huérfanos (`categoria`, `destinatario`, `evento-de-vida`, `organismo`, `localidad`, `feedback`), rutas del `mockApiInterceptor` salvo `/api/usuarios`, config `TRAMITE` + campo `icon-picker`, ítem de nav y comando viejos, `FeatureKey 'tramites'`. Rutas viejas → redirect a `tramites/plantillas`. Etiquetas mock con semilla propia. Docs actualizados (`BACKEND_API_SPEC` §5.5, `migracion_arquitectura` §12, `CLAUDE.md`, backlog, QA §14). Bundle inicial 897 → **837 kB** (sin warnings; providers importados directo en `app.config.ts`, ver comentario) | — |
 
-**Estado de las fuentes al 2026-11-19** (`backoffice/src/environments/*.ts`, rama `feat/alinear-backend-586b670`): la
+**Estado de las fuentes al 2026-12-14** (`backoffice/src/environments/*.ts`, rama `feat/alinear-backend-cd1c702`): la
 cadena plantilla → adopción → ficha → punto se referencia por ids y va toda con la misma fuente.
 
-| Entorno | Cadena de trámites | Etiquetas | Dashboard, auditoría, feedback |
-|---|---|---|---|
-| `ng serve` (`environment.ts`) | mock | real | mock |
-| `npm run start:local` (`environment.local.ts`, backend `dev` en Docker) | real | real | mock |
-| staging (`environment.staging.ts`) y prod (`environment.prod.ts`) | real (plantillas y adopciones desde el 2026-11-16; fichas y puntos desde esta rama) | real | mock |
+| Entorno | Cadena de trámites | Etiquetas | Feedback | Auditoría y analítica | `dashboard` |
+|---|---|---|---|---|---|
+| `ng serve` (`environment.ts`) | mock | real | mock | mock | mock |
+| `npm run start:local` (`environment.local.ts`, backend en Docker) | real | real | real | real | mock |
+| staging (`environment.staging.ts`) y prod (`environment.prod.ts`) | real | real | real | mock | mock |
 
-**Condición del pase de fichas y puntos a real:** requiere backend >= `586b670`, **en staging desde el
-2026-11-19** (`origin/staging` @ `0a555df`; OPS-1 cumplido de nuevo en `PEDIDOS_BACKEND.md`; verificado el esquema de
-`/api-docs`, flujos sin ejecutar). Contra un backend anterior el response de la ficha llega incompleto (R-8). Dashboard,
-auditoría y feedback siguen en mock porque no tienen endpoint (PPDT-5.13, 5.21 y 5.15).
+**Versión mínima del backend: `cd1c702`.** Staging tiene `586b670` (`origin/staging` @ `0a555df`): ahí no existen el
+rechazo, el historial ni `/api/procedure-feedback`, así que la rama espera al deploy (OPS-1, R-9). Auditoría y analítica
+son reales solo en `local` porque `/api/audit` y `/api/analytics/*` responden 500 en Postgres sin
+`e2e/backend-local/consultas-postgres.patch` (G-36). `dashboard` sigue en mock porque no tiene endpoint.

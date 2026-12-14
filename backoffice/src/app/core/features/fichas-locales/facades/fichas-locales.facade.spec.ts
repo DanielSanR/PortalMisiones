@@ -467,20 +467,18 @@ describe('FichasLocalesFacade · vigencia de la adopción en la ficha', () => {
 });
 
 describe('FichasLocalesFacade · datos del form de alta (duplicados de localidad)', () => {
-  it('con la forma completa marca las localidades con ficha de la adopción, activa o desactivada', async () => {
+  it('marca las localidades con una ficha activa de la adopción; una desactivada no ocupa el lugar', async () => {
     const facade = facadeCon([
       ficha('f-1', 'op-1', 'loc-posadas'),
       ficha('f-2', 'op-1', 'loc-garupa', false),
       ficha('f-3', 'op-2', 'loc-garupa'),
     ]);
     const datos = await firstValueFrom(facade.getFormData(null, 'op-1'));
-    // El UNIQUE (adopción, localidad) del backend incluye las desactivadas.
-    expect(datos.ocupadas.localidadIds).toEqual(['loc-posadas', 'loc-garupa']);
-    expect(datos.ocupadas.localidadIdsDesactivadas).toEqual(['loc-garupa']);
+    expect(datos.ocupadas.localidadIds).toEqual(['loc-posadas']);
   });
 
-  it('los slugs de las fichas desactivadas también cuentan como usados', async () => {
-    const facade = facadeCon([ficha('f-1', 'op-1', 'loc-posadas'), ficha('f-2', 'op-2', 'loc-garupa', false)]);
+  it('los slugs cuentan en todo el alcance, y los de las fichas desactivadas quedan libres', async () => {
+    const facade = facadeCon([ficha('f-1', 'op-1', 'loc-posadas'), ficha('f-2', 'op-2', 'loc-garupa'), ficha('f-3', 'op-2', 'loc-posadas', false)]);
     const datos = await firstValueFrom(facade.getFormData(null, 'op-1'));
     expect(datos.ocupadas.slugs).toEqual(['slug-f-1', 'slug-f-2']);
   });
@@ -567,6 +565,32 @@ describe('FichasLocalesFacade · trámites del organismo para el alta de una fic
     expect(programada.motivoNoVigente).toBe('programada');
     expect(vencida.vigente).toBeFalse();
     expect(vencida.motivoNoVigente).toBe('vencida');
+  });
+});
+
+describe('FichasLocalesFacade · rechazo e historial', () => {
+  it('rechazar manda el motivo sin espacios alrededor y reemplaza la ficha en el listado', async () => {
+    const enRevision: FichaLocal = { ...ficha('f-1', 'op-1', 'loc-posadas'), estado: 'EN_REVISION' };
+    const facade = facadeCon([enRevision]);
+    const rechazar = jasmine.createSpy('rechazar').and.callFake((_id: string, motivo: string) =>
+      of({ ...enRevision, estado: 'RECHAZADO', motivoRechazo: motivo, version: 2 }));
+    Object.assign(TestBed.inject(FichasLocalesRepository), { rechazar });
+    await firstValueFrom(facade.loadFichas());
+
+    const rechazada = await firstValueFrom(facade.rechazar('f-1', '  Faltan los costos.\n'));
+
+    expect(rechazar).toHaveBeenCalledOnceWith('f-1', 'Faltan los costos.');
+    expect(rechazada.localidadNombre).toBe('Posadas');
+    const [enLista] = await firstValueFrom(facade.fichas$);
+    expect([enLista.estado, enLista.motivoRechazo, enLista.version]).toEqual(['RECHAZADO', 'Faltan los costos.', 2]);
+  });
+
+  it('getVersiones entrega la más nueva primero, sin alterar lo que devolvió la fuente', async () => {
+    const facade = facadeCon([]);
+    const versiones = [1, 2, 3].map((numero) => ({ id: `v-${numero}`, numero }));
+    Object.assign(TestBed.inject(FichasLocalesRepository), { getVersiones: () => of(versiones) });
+    expect((await firstValueFrom(facade.getVersiones('f-1'))).map((v) => v.numero)).toEqual([3, 2, 1]);
+    expect(versiones[0].numero).toBe(1);
   });
 });
 

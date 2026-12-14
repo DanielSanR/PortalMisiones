@@ -9,8 +9,16 @@
 > **Fuente:** generado leyendo el código del backend (controllers, DTOs, entities, `SecurityConfig`,
 > `GlobalExceptionHandler`, migraciones SQL). **Sincronizado con el commit `d800be0` (dev, 2026-07-29).**
 > Última actualización: 2026-07-29. **Relevamientos posteriores:** `2e41090` (§7.0), `0ea13a0` (§7.0.1), `23fd8f9`
-> (§7.0.2), `58d383a` (dev, 2026-11-16, migraciones hasta `V2.30`; §7.0.3) y **`586b670` (dev, 2026-11-18, migraciones
-> hasta `V2.31`; §7.0.4)**.
+> (§7.0.2), `58d383a` (dev, 2026-11-16, migraciones hasta `V2.30`; §7.0.3), `586b670` (dev, 2026-11-18, migraciones
+> hasta `V2.31`; §7.0.4) y **`cd1c702` (dev, 2026-12-10, migraciones hasta `V2.35`; §7.0.5)**.
+>
+> **🆕 Revisión `cd1c702` (2026-12-14) — qué se tocó en este documento:** `429` con `Retry-After` en login y recuperación
+> (§1.4, §1.6, §2, §6.1); `role` y `activeAssignments` en todas las respuestas de usuario (§3.2); permiso
+> `MODERATE_FEEDBACK` (§4.2); rechazo con motivo, historial de versiones, `DESPUBLICADO` sin vuelta, unicidad solo entre
+> fichas activas y baja en cascada de la adopción (§5.5); feedback, auditoría y analítica (§5.6, nueva). Resumen en
+> §7.0.5. **No está en staging**, que sigue en `586b670` (`origin/staging` @ `0a555df`, al 2026-12-14). Lo marcado
+> "probado" se ejecutó contra el backend en Docker de `e2e/backend-local/` (`cd1c702` más un parche de consultas, §5.6);
+> el resto está leído en el código.
 >
 > **🆕 Revisión `586b670` (2026-11-19) — qué se tocó en este documento:** `4072` pasa de 400 a **409** (§1.6, §5.3,
 > §5.4, §5.5); `/api/auth/me` suma `scope` y el organismo (§2); cuentas privilegiadas y asignación de roles por
@@ -77,6 +85,7 @@
   - 5.3 Taxonomía: Categorías, Modalidades y Eventos de Vida
   - 5.4 Destinatarios (Recipients)
   - 5.5 Trámites y Etiquetas — API real
+  - 5.6 Feedback, Auditoría y Analítica
 - [6. Email, Almacenamiento y reCAPTCHA](#6-email-almacenamiento-y-recaptcha)
 - [7. Discrepancias y pendientes (LEER)](#7-discrepancias-y-pendientes-leer)
 - [8. Checklist de integración frontend](#8-checklist-de-integración-frontend)
@@ -206,7 +215,7 @@ anyRequest()                  -> authenticated()
 ### 1.4 CORS
 - Origins: `cors.allowed-origins` = `front.url.backoffice, front.url.portal` (default `http://localhost:4200`).
 - Métodos: `GET, POST, PUT, DELETE, OPTIONS, PATCH` · `allowCredentials: true` · `allowedHeaders: *` ·
-  `exposedHeaders: Authorization, X-Search-Session-Id` · aplica a `/**`.
+  `exposedHeaders: Authorization, X-Search-Session-Id, Retry-After` (🆕 el último, `cd1c702`) · aplica a `/**`.
 
 ### 1.5 Envelopes de respuesta
 **`ResponseDTO<T>`** — envelope de ÉXITO usado por la mayoría de endpoints:
@@ -234,7 +243,8 @@ anyRequest()                  -> authenticated()
 | `GlobalAppException` (negocio) | variable `e.getStatus()` | `e.getCode()` | status y code los fija el servicio |
 | `GlobalMessageException` (negocio) | variable | `e.getCode()` | |
 | `OptimisticLockException` (`jakarta.persistence`; 🆕 `58d383a`) | `409` | `4091` | "El recurso fue modificado por otro usuario." Hoy solo aplica a la ficha por localidad (`@Version`). Ver G-8: la excepción que lanza Spring Data es otra y probablemente caiga en el 500 |
-| `Exception` (genérica / 500) | `500` | `5000` | "Ocurrió un error inesperado." Incluye id no UUID, método no soportado y body ilegible (G-18) |
+| 🆕 Límite de pedidos (`AuthRateLimiter`, `cd1c702`) | `429` | `429` | Login y `email/recovery`. Header `Retry-After` en segundos. `{ "code": 429, "message": "Too many requests. Try again later.", "details": "Rate limit exceeded" }`: en inglés, no mostrarlo |
+| `Exception` (genérica / 500) | `500` | `5000` | "Ocurrió un error inesperado." Incluye id no UUID, enum o parámetro fuera de rango, método no soportado y body ilegible (G-18) |
 
 **B) Errores de la capa de seguridad (filtros, NO pasan por el advice) — cuerpo = `ErrorDTO`**:
 ```json
@@ -293,7 +303,7 @@ anyRequest()                  -> authenticated()
 4074 = Una categoría no puede ser su propia categoría padre.
 4075 = No se puede asignar una subcategoría descendiente como padre de la categoría.
 4076 = No se puede renombrar el evento de vida porque está asignado.
-4077 = La transición de publicación solicitada no es válida desde el estado actual.  (🆕 workflow de fichas → HTTP 409)
+4077 = La transición de publicación solicitada no es válida desde el estado actual.  (HTTP 409: workflow de fichas; 🆕 `cd1c702`: publicar o despublicar una ficha inactiva, crear o editar un punto de atención de una ficha inactiva, y la baja de una adopción con una ficha publicada e inactiva)
 4080 = No se puede activar una adopción de plantilla porque se superpone en vigencia con otra adopción del mismo organismo.  (HTTP 409; antes sin mensaje)
 4081 = El usuario ya tiene una asignación de rol vigente que se superpone con el período solicitado.  (🆕 role-assignments → HTTP 409)
 4091 = El recurso fue modificado por otro usuario.  (🆕 edición concurrente → HTTP 409)
@@ -313,7 +323,10 @@ anyRequest()                  -> authenticated()
 > modalidades, destinatarios y eventos de vida: G-6) y suma dos usos del `4029` (403, `MessageDTO`): ADMIN_BACKOFFICE
 > sobre una cuenta `SUPERADMIN`/`ADMIN_BACKOFFICE` (§3.2) y `/api/auth/me` de un usuario sin asignación vigente (§2).
 > El `4073` de una ficha puede significar también "la adopción no está vigente" (§5.5, G-27). Mapear siempre por
-> `code`, no por status: staging y `dev` hoy responden el `4072` con status distintos.
+> `code`, no por status.
+> 🆕 **`cd1c702` no agrega códigos de negocio** (el `429` de arriba no está en `messages.properties`). El `4072` también
+> sale ahora de las **fichas** (§5.5): antes un duplicado era 500. Es el mismo código para la localidad y para el slug, y
+> solo se distinguen por el texto (G-9).
 > `d800be0` no agregó códigos, pero reutiliza `4029` ("El usuario no tiene permisos para realizar esta
 > acción") con **HTTP 403** cuando un `ADMIN_BACKOFFICE` intenta **actualizar o eliminar el rol `SUPERADMIN`** (§4.4).
 > Ojo: ese 403 viene del *service* → cuerpo **`MessageDTO`**, mientras que el 403 del `CustomAccessDeniedHandler`
@@ -348,8 +361,15 @@ Autentica y devuelve tokens. **Request `LoginDTO`**:
 { "details": null, "code": 200, "data": { "accessToken": "<jwt>", "refreshToken": "<jwt>" } }
 ```
 **Errores:** `404` (4023) email inexistente · `400` credenciales inválidas · `401` cuenta no activada
-(4001 con token pendiente / 4030 sin token) · `500` (5000).
+(4001 con token pendiente / 4030 sin token) · 🆕 `429` demasiados pedidos · `500` (5000).
 **Side effects:** resetea intentos fallidos, crea `RefreshTokenSession`, actualiza `lastLogin`.
+
+> 🆕 **Límite de pedidos (`39da79c`, PPDT-49; `cd1c702`; probado).** Ventana de 60 s: **5 por email** y **20 por IP**
+> (`security.rate-limit.*`). Cuentan **todos** los pedidos, también los que entran bien. Al pasarse → **429** con
+> `Retry-After` (§1.6). Vive en memoria de cada instancia, y la IP sale de `request.getRemoteAddr()`: detrás de un proxy,
+> todos comparten la del proxy (G-43). `email/recovery` tiene el suyo (§6.1); `register`, `activate-account`, `refresh` y
+> `email/change-pass` no tienen.
+> **En la UI:** texto propio con la espera de `Retry-After`, sin diálogo global (`core/utils/limite-intentos.utils.ts`).
 
 ### POST `/api/auth/register`
 Registra usuario (inactivo), genera token de activación y **envía email**. **Request `UserRequestDTO`**:
@@ -522,8 +542,8 @@ Controller `UserController` — prefijo `/api/user`.
 > endpoints #3, #4, #6 y #7 responden **403 `4029`** (`MessageDTO`; `UserService.validateUserAccess`). SUPERADMIN
 > conserva todo. El chequeo no excluye la cuenta propia: un AB tampoco puede cambiar su email ni desactivarse por acá.
 > El `details` del error es el de alta de usuarios ("El rol autenticado no tiene permisos para crear usuarios."): no
-> mostrarlo tal cual. **El front no puede anticiparlo**, porque `GET /api/user` no trae el rol de cada usuario (G-13,
-> G-26). El #5 ya respondía 403 `4029` sobre esas cuentas, para cualquier actor.
+> mostrarlo tal cual. **Desde `cd1c702` el front lo anticipa** con el `role` de cada fila del listado y no ofrece esas
+> acciones a un AB (G-26). El #5 ya respondía 403 `4029` sobre esas cuentas, para cualquier actor.
 
 **1. `POST /api/user`** — body `CreateUserRequest`:
 ```json
@@ -547,8 +567,12 @@ Controller `UserController` — prefijo `/api/user`.
   "profileComplete": false
 }
 ```
-> ⚠️ El campo timestamp se serializa literal como **`lockeTime`** (typo del backend). `cuit`/`cuil`/
-> `activeAssignments` pueden venir `null` (no siempre se pueblan).
+> ⚠️ El campo timestamp se serializa literal como **`lockeTime`** (typo del backend). `cuit` y `cuil` no se pueblan.
+> 🆕 **`role` y `activeAssignments` desde `cd1c702`** (`f7c1141`, PPDT-66): `GET /api/user`, `GET /{id}`, el alta y
+> `role-assignments` arman la misma respuesta (`UserService.buildUserResponse`). `role` es el rol **vigente hoy**;
+> `activeAssignments` es una lista de **roles** (`RoleResponseDTO[]`), no de asignaciones: sin id de la asignación, sin
+> organismo y sin fechas. `scopeType` llega acá en MAYÚSCULAS (`GLOBAL`, `ORGANISMO`) y en `/api/role` en minúsculas
+> (leído en el código; G-42). Antes de `cd1c702` los `GET` mandaban los dos campos en `null`.
 > 🆕 Desde `0ecd14e` el usuario creado por admin queda **`accountActive=true`** de una (sin email de activación):
 > puede loguearse inmediatamente con el password provisto.
 > **Errores:** `409` (4002) email duplicado · `404` (4018) rol inexistente / (4058) org inexistente ·
@@ -562,7 +586,7 @@ Controller `UserController` — prefijo `/api/user`.
 
 **5. `PUT /api/user/{id}/change-password`** — body `{ "newPassword": "string" }` (`@NotBlank`)
 → **200** `MessageDTO` (2005). Err: `403` (4029) no se permite sobre usuarios SUPERADMIN/ADMIN_BACKOFFICE · `404` · `400`.
-⚠️ Es la única mutación de usuario que **no valida el alcance del actor** (no pasa por `validateUserAccess`): con `UPDATE_USER` se puede cambiar la contraseña de cualquier cuenta no SA/AB, también de otro organismo. Latente con el seed (solo SA y AB tienen el permiso). Ver `PEDIDOS_BACKEND.md` G-31 (leído en `586b670`, no ejecutado).
+⚠️ Es la única mutación de usuario que **no valida el alcance del actor** (no pasa por `validateUserAccess`): con `UPDATE_USER` se puede cambiar la contraseña de cualquier cuenta no SA/AB, también de otro organismo. Sigue igual en `cd1c702` (ejecutado el 2026-12-14 con un rol propio: 200 `2005`). Con el seed solo SA y AB tienen el permiso. Ver `PEDIDOS_BACKEND.md` G-31.
 
 **6. `PATCH /api/user/{id}/change-email`** — body `{ "newEmail": "string" }` (`@NotBlank @Email`, se guarda en minúsculas)
 → **200** `MessageDTO` (2002). Err: `404`, `400`, `403` (🆕 `4029` si AB apunta a una cuenta SA/AB).
@@ -578,9 +602,12 @@ Controller `UserController` — prefijo `/api/user`.
 
 **2b. 🆕 `GET /api/user`** (BO-17, `4715be1`) → **200** `ResponseDTO<UserResponseDTO[]>` (2013). Sin paginación ni
 filtros (G-7). SA y AB reciben todos; ADMIN_ORGANIZATION, solo los usuarios con una asignación vigente en su organismo.
-> ⚠️ **Sigue sin rol, organismo ni nombre.** `findAllUserDTO` y `findUserDTO` (el de `GET /{id}`) mapean con ModelMapper:
-> `role` y `activeAssignments` llegan en `null`, y `UserResponseDTO` no tiene campos de organismo ni de perfil
-> (`firstName`/`lastName`). El listado solo puede mostrar email y estado de la cuenta (G-13, G-20).
+> 🆕 **Trae `role` desde `cd1c702`** (ver `UserResponseDTO` arriba). ⚠️ **Sigue sin organismo ni nombre:** no hay campos de
+> organismo ni de perfil (`firstName`/`lastName`). El listado muestra email, rol y estado (G-13).
+> 🚨 **Un solo usuario sin rol vigente tira el listado entero** (probado): la respuesta exige el rol vigente de cada fila
+> (`requireCurrentRole`), así que basta uno sin asignación vigente, con su rol desactivado o con dos asignaciones de la
+> misma prioridad para que SA y AB reciban **403 `4029`** en todo `GET /api/user`. A ADMIN_ORGANIZATION no le pasa cuando
+> falta la asignación, porque antes filtra por asignaciones vigentes de su organismo. Ver G-40.
 
 **2c. 🆕 `POST /api/user/{id}/role-assignments`** (en staging desde el 2026-11-16; la regla de AB es de `586b670`, en staging desde el 2026-11-19) — body `AssignRoleRequestDTO`:
 ```json
@@ -592,7 +619,7 @@ filtros (G-7). SA y AB reciben todos; ADMIN_ORGANIZATION, solo los usuarios con 
 }
 ```
 → **201** `ResponseDTO<UserResponseDTO>` (2001), con `role` poblado con el rol **vigente hoy** del usuario (no
-necesariamente el recién asignado si la vigencia empieza en el futuro). `activeAssignments` sigue en `null`.
+necesariamente el recién asignado si la vigencia empieza en el futuro). 🆕 `activeAssignments` viene poblado desde `cd1c702`.
 
 | Error | Cuándo |
 |---|---|
@@ -697,15 +724,16 @@ RoleScopeType · `assignableByOrgAdmin` Boolean · `permissions` Set\<Permission
 | Adopción 🆕 (`V2.20`) | `CREATE_ADOPTION` `READ_ADOPTION` `UPDATE_ADOPTION` `DELETE_ADOPTION` | — (nuevos) |
 | Punto de atención 🆕 (`V2.23`) | `CREATE_ATTENTION_POINT` `READ_ATTENTION_POINT` `UPDATE_ATTENTION_POINT` `DELETE_ATTENTION_POINT` | — (nuevos) |
 | Etiqueta 🆕 (`V2.24`) | `CREATE_TAG` `READ_TAG` `UPDATE_TAG` `DELETE_TAG` | — (nuevos) |
+| Feedback 🆕 (`V2.32`, `cd1c702`) | `MODERATE_FEEDBACK` | — (nuevo; SA y AB. El endpoint exige además el rol, §5.6) |
 
-**Mapeo rol → permisos (seed `V0.1` + `V2.9` + `V2.28` + `V2.30` + `V2.31`, `dev` @ `586b670`)** — esto es lo que
+**Mapeo rol → permisos (seed `V0.1` + `V2.9` + `V2.28` + `V2.30` + `V2.31` + `V2.32`, `dev` @ `cd1c702`)** — esto es lo que
 determina qué ve cada usuario. Staging tiene `586b670` desde el 2026-11-19, que incluye `V2.31` (`READ_PROCEDURE`
 para ADMIN_ORGANIZATION); falta confirmarlo en ejecución con un usuario AO.
 
 | Rol | Permisos efectivos |
 |---|---|
-| `SUPERADMIN` | **TODOS** los de `V0.1`/`V2.9` (el seed hace `INSERT ... SELECT id FROM permissions`, se re-ejecuta en `V2.9`) · 🆕 `*_ADOPTION` · `*_ATTENTION_POINT` · `*_TAG` (`V2.28`) |
-| `ADMIN_BACKOFFICE` | `CREATE/READ/UPDATE_PROCEDURE` · `CREATE/READ/UPDATE_TAXONOMY` · `VIEW_ANALYTICS` · `CREATE/READ/UPDATE/DELETE_USER` · `CREATE/UPDATE/DELETE_CATEGORY` · `CREATE/UPDATE/DELETE_MODALITY` · `CREATE/UPDATE/DELETE_LIFE_EVENT` · `CREATE/UPDATE/DELETE_RECIPIENT` · `READ_STORAGE` · 🆕 `CREATE/READ/UPDATE/DELETE_ADOPTION` · `CREATE/READ/UPDATE/DELETE_ATTENTION_POINT` · `CREATE/READ/UPDATE/DELETE_TAG` |
+| `SUPERADMIN` | **TODOS** los de `V0.1`/`V2.9` (el seed hace `INSERT ... SELECT id FROM permissions`, se re-ejecuta en `V2.9`) · 🆕 `*_ADOPTION` · `*_ATTENTION_POINT` · `*_TAG` (`V2.28`) · 🆕 `MODERATE_FEEDBACK` (`V2.32`) |
+| `ADMIN_BACKOFFICE` | `CREATE/READ/UPDATE_PROCEDURE` · `CREATE/READ/UPDATE_TAXONOMY` · `VIEW_ANALYTICS` · `CREATE/READ/UPDATE/DELETE_USER` · `CREATE/UPDATE/DELETE_CATEGORY` · `CREATE/UPDATE/DELETE_MODALITY` · `CREATE/UPDATE/DELETE_LIFE_EVENT` · `CREATE/UPDATE/DELETE_RECIPIENT` · `READ_STORAGE` · 🆕 `CREATE/READ/UPDATE/DELETE_ADOPTION` · `CREATE/READ/UPDATE/DELETE_ATTENTION_POINT` · `CREATE/READ/UPDATE/DELETE_TAG` · 🆕 `MODERATE_FEEDBACK` (`V2.32`) |
 | `ADMIN_ORGANIZATION` | `CREATE/READ/UPDATE/PUBLISH_VARIANT` · `CREATE/READ/UPDATE_CONTACT` · `CREATE/READ_USER` · `VIEW_ANALYTICS` · 🆕 **`READ_PROCEDURE`** (`V2.31`, solo lectura de plantillas) · 🆕 `CREATE/READ/UPDATE/DELETE_ADOPTION` · `CREATE/READ/UPDATE/DELETE_ATTENTION_POINT` · `CREATE/READ/UPDATE/DELETE_TAG` |
 | `AGENT` | `READ/UPDATE_VARIANT` · `CREATE/READ/UPDATE_CONTACT` · 🆕 **`READ/UPDATE_ADOPTION`** (`V2.30` le quitó `CREATE_ADOPTION` y `DELETE_ADOPTION`) · `CREATE/READ/UPDATE/DELETE_ATTENTION_POINT` · `CREATE/READ/UPDATE/DELETE_TAG` |
 | `MANAGER` | `READ_PROCEDURE` · `READ_VARIANT` · `VIEW_ANALYTICS` |
@@ -728,10 +756,13 @@ Vista por permiso del núcleo de trámites (misma fuente):
 | `*_ATTENTION_POINT` | ✓ | ✓ | ✓ | ✓ | ✗ |
 | `*_TAG` | ✓ | ✓ | ✓ | ✓ | ✗ |
 | `READ_ORGANISM` | ✓ | **✗** | **✗** | ✗ | ✗ |
+| `VIEW_ANALYTICS` | ✓ | ✓ | ✓ | ✗ | ✓ |
+| 🆕 `MODERATE_FEEDBACK` (`V2.32`) | ✓ | ✓ | ✗ | ✗ | ✗ |
 
 > 🚨 **Huecos de la matriz** (`PEDIDOS_BACKEND.md`): AB gestiona adopciones y puntos de atención pero no tiene
 > `READ_VARIANT` (no llega a la ficha de la que cuelgan los puntos) ni `READ_ORGANISM` (no puede elegir para qué
-> organismo adopta) — G-3, G-5. ~~AO adopta pero no tiene `READ_PROCEDURE`~~ ✅ `V2.31` (en staging desde el 2026-11-19). AGENT sigue
+> organismo adopta) — G-3, G-5. Con `cd1c702` se suma que modera opiniones sin poder leer de qué ficha u organismo son:
+> recibe 403 en los dos (probado). ~~AO adopta pero no tiene `READ_PROCEDURE`~~ ✅ `V2.31` (en staging desde el 2026-11-19). AGENT sigue
 > sin `READ_PROCEDURE` (no puede resolver el título del trámite de sus fichas) — G-3. AGENT
 > conserva `UPDATE_ADOPTION`, y un `PUT` con `enabled: false` equivale al `DELETE` que `V2.30` le quitó; además el
 > `DELETE` de la ficha exige `UPDATE_VARIANT` — G-24.
@@ -990,7 +1021,7 @@ Convención: **reads públicos**; 💥 **escrituras por PERMISO** (antes `hasAny
 
 > Reemplaza la sección vieja "Procedure / Variant — pendiente": esas tablas (`procedures`, `procedure_variants`) ya no
 > son el modelo. El núcleo de trámites del DER se expuso en `origin/dev` @ `23fd8f9` y `Tag` en `84fde37`. Contratos,
-> permisos y roles del seed en **§7.0.2**, novedades de `58d383a` en **§7.0.3** y de `586b670` en **§7.0.4**; gaps y bugs abiertos (G-3 … G-29) en
+> permisos y roles del seed en **§7.0.2**, novedades de `58d383a` en **§7.0.3**, de `586b670` en **§7.0.4** y de `cd1c702` en **§7.0.5**; gaps y bugs abiertos en
 > **`PEDIDOS_BACKEND.md`**; plan y estado del front en **`PLAN_TRAMITES_API.md`** (§9).
 
 El trámite son **4 recursos encadenados** (plantilla → adopción → ficha por localidad → puntos de atención):
@@ -999,18 +1030,35 @@ El trámite son **4 recursos encadenados** (plantilla → adopción → ficha po
 |---|---|---|---|---|---|
 | Plantilla provincial (`ProcedureTemplate`, alcance global) | `/api/procedure-template` | `READ/CREATE/UPDATE/DELETE_PROCEDURE` | Plantillas provinciales | `plantillas` | real en `start:local`, staging y prod; mock en `ng serve` (va con el resto de la cadena) |
 | Adopción por organismo (`OrganismProcedure`, vigencia `effectiveFrom/To`) | `/api/organism-procedure` | `READ/CREATE/UPDATE/DELETE_ADOPTION` | Trámites del organismo | `adopciones` | real en `start:local`, staging y prod; mock en `ng serve` |
-| Ficha por localidad (`OrganismProcedureLocation`, OTL) + workflow | `/api/organism-procedure-location` · `POST /{id}/submit-review` · `/publish` · `/unpublish` | `READ/CREATE/UPDATE_VARIANT`, `PUBLISH_VARIANT` (`DELETE` con `UPDATE_VARIANT`) | Fichas por localidad | `fichas-locales` | real en `start:local`, staging y prod (rama `feat/alinear-backend-586b670`; requiere backend >= `586b670`, en staging desde el 2026-11-19, G-1); mock en `ng serve` |
+| Ficha por localidad (`OrganismProcedureLocation`, OTL) + workflow | `/api/organism-procedure-location` · `POST /{id}/submit-review` · `/publish` · 🆕 `/reject` · `/unpublish` · 🆕 `GET /{id}/versions` | `READ/CREATE/UPDATE_VARIANT`, `PUBLISH_VARIANT` (publicar, rechazar, despublicar; `DELETE` con `UPDATE_VARIANT`) | Fichas por localidad | `fichas-locales` | real en `start:local`, staging y prod (rechazo y versiones requieren backend >= `cd1c702`); mock en `ng serve` |
 | Punto de atención (`AttentionPoint`, cuelga de la ficha) | `/api/attention-point` | `READ/CREATE/UPDATE/DELETE_ATTENTION_POINT` | Puntos de atención (panel del detalle de la ficha) | `puntos-atencion` | misma fuente que fichas |
 
-- Estados de la ficha (`PublicationStatus`, `V2.21`): `BORRADOR → EN_REVISION → PUBLICADO ↔ DESPUBLICADO`. Quién
-  publica lo decide el permiso `PUBLISH_VARIANT`, no el rol. Desde `58d383a` el `PUT` **ya no aplica**
+- 🆕 **Estados de la ficha desde `cd1c702`** (`30d7d4d`, PPDT-63, `V2.35`; probado, `e2e/tramos/01_fichas.py`):
+
+  | Desde | Puede pasar a | Endpoint | Permiso |
+  |---|---|---|---|
+  | `BORRADOR` | `EN_REVISION` | `POST /{id}/submit-review` | `UPDATE_VARIANT` |
+  | `EN_REVISION` | `PUBLICADO` | `POST /{id}/publish` | `PUBLISH_VARIANT` |
+  | `EN_REVISION` | `RECHAZADO` | `POST /{id}/reject` | `PUBLISH_VARIANT` |
+  | `RECHAZADO` | `EN_REVISION` | `POST /{id}/submit-review` | `UPDATE_VARIANT` |
+  | `PUBLICADO` | `DESPUBLICADO` | `POST /{id}/unpublish` (o `DELETE /{id}`) | `PUBLISH_VARIANT` (`UPDATE_VARIANT`) |
+  | `DESPUBLICADO` | — (final) | — | — |
+
+  Ya no se puede volver a publicar una despublicada (en `586b670` sí) ni despublicar un borrador. Para ofrecer otra vez el
+  trámite en esa localidad se desactiva la ficha y se crea otra. Cualquier otra transición → **409 `4077`**. `publish` y
+  `unpublish` sobre una ficha inactiva → 409 `4077`; `submit-review` y `reject` no miran `active`.
+- 🆕 **Rechazo:** `POST /{id}/reject` con `{ "reason": "Faltan los costos." }` (`@NotBlank`; vacío → 400 `4012`) → 200 `2002`
+  con la ficha en `RECHAZADO` y su `rejectionReason`. El motivo queda en la versión. ⚠️ Cada versión posterior lo copia
+  de la anterior, también al publicar (probado): mostrarlo solo si el estado es `RECHAZADO` (G-42).
+- Quién publica lo decide el permiso `PUBLISH_VARIANT`, no el rol. Desde `58d383a` el `PUT` **ya no aplica**
   `publicationStatus` (R-1 resuelto en `dev`: el campo sigue en el request y se ignora) y el alta nace siempre en
   `BORRADOR`; el estado solo cambia por los endpoints de workflow. Transición inválida → **409 `4077`**; ficha,
   adopción o localidad inexistente o fuera de alcance → **404 `4073`**. ~~Un `PUT` sin `active` sigue dando 500~~
   (400 `4012` desde `586b670`).
-- 🆕 **Contrato de la ficha en `586b670`** (`3797fe7`, G-1 ✅; en staging desde el 2026-11-19):
+- **Contrato de la ficha desde `586b670`** (`3797fe7`, G-1 ✅; en staging desde el 2026-11-19):
   - **Response** (listado, detalle, alta, edición y transiciones): `{ id, organismProcedureId, locationId, slug, url,
-    requirements, costs, publicationStatus, active, currentVersionNumber }`. Un `GET /{id}` sirve de base para el `PUT`
+    requirements, costs, publicationStatus, active, currentVersionNumber }`, más 🆕 `rejectionReason` (`cd1c702`, el de la
+    última versión). Un `GET /{id}` sirve de base para el `PUT`
     sin perder contenido. Sin nombres (trámite, organismo, localidad), sin fechas y sin `lockVersion`.
   - **Request:** `organismProcedureId*`, `locationId*`, `active*` (`@NotNull`) y `slug*` (`@NotBlank`); `url`,
     `requirements`, `costs` opcionales; `publicationStatus` se ignora. Si falta un obligatorio → **400 `4012`** con el
@@ -1021,22 +1069,94 @@ El trámite son **4 recursos encadenados** (plantilla → adopción → ficha po
     deshabilitada, todavía no empezó (`effectiveFrom` futuro) o venció (`effectiveTo` cumplido). Es el mismo código que
     "no existe", y deja sin poder editarse las fichas de una adopción vencida (G-27). Las transiciones y el `DELETE` no
     validan la vigencia.
+- 🆕 **Historial** (`cd1c702`; probado): `GET /{id}/versions` (`READ_VARIANT`, 2013, con alcance) → lista ascendente de
+  `{ id, versionNumber, slug, url, requirements, costs, publicationStatus, rejectionReason, active, createdById,
+  createdAt }`. Suma una versión cada alta, edición, transición, rechazo y `DELETE`. `createdById` no lo
+  escribe nadie: llega siempre en `null` (leído en el código). `createdAt` viaja sin zona (G-32).
+- 🆕 **Unicidad solo entre activas** (`00479ce`, PPDT-61, `V2.34`; probado): una ficha activa por (adopción, localidad) y
+  un slug activo **en toda la provincia**, también entre organismos. Chocar al crear, editar o reactivar → **409
+  `4072`**, cuyo mensaje trae `<adopción>:<localidad>` o el slug; no hay un campo que diga cuál (G-9). Las inactivas
+  liberan la localidad y el slug.
+- 🆕 **`DELETE /{id}`** (baja lógica, `UPDATE_VARIANT`): deja `active = false`, pasa una `PUBLICADO` a `DESPUBLICADO` y suma
+  versión y auditoría. Es la salida para una ficha publicada e inactiva, estado al que se llega con
+  `PUT { "active": false }`, que no cambia el estado.
+- 🆕 **Baja de la adopción en cascada** (`022c857`, PPDT-64; probado, `e2e/tramos/03_adopciones_y_usuarios.py`):
+  `DELETE /api/organism-procedure/{id}` pone `enabled = false` y despublica cada ficha `PUBLICADO` (versión nueva y
+  auditoría); borradores, en revisión y rechazadas no se tocan. Rehabilitar la adopción **no** vuelve a publicar. Si una
+  ficha está publicada e inactiva → **409 `4077`** y no cambia nada (G-41). No hay cascada con `PUT { "enabled": false }`
+  ni cuando la vigencia vence (G-9).
 - 🆕 **Puntos de atención** (`0db49a9`, en staging desde el 2026-11-19): `GET /api/attention-point?organismProcedureLocationId=<uuid>`,
   dentro del alcance. ⚠️ **Con el filtro devuelve solo los activos**; sin él, activos e inactivos (G-29).
+  🆕 Crear o editar un punto de una ficha inactiva → 409 `4077` (`cd1c702`).
 - 🆕 **Plantillas** (`130c180`, en staging desde el 2026-11-19): `slugBase` se **canonicaliza en el servidor** en `POST` y `PUT` (NFD,
   sin marcas diacríticas, minúsculas, `[^a-z0-9]+` → `-`, sin guiones en los extremos) antes de validar la unicidad y
   de persistir; el response devuelve el canónico. Duplicado → **409 `4072`**. Si un id de `categoryIds`, `tagIds`,
   `lifeEventIds` o `recipientIds` no existe, el **404 `4073`** nombra ese id y su entidad en el `message`. Casos borde
   en G-28.
 - 🆕 **Portal** (`1888e1a`, en staging desde el 2026-11-19): `GET /api/procedure/{slug}` y `/api/procedure/search` solo devuelven fichas
-  de adopciones habilitadas **y vigentes**. No hay cascada: la ficha sigue `PUBLICADO` en el backoffice (G-9).
+  de adopciones habilitadas **y vigentes**. Si la adopción vence, la ficha sigue `PUBLICADO` en el backoffice (G-9).
 - La ficha tiene `@Version` (`lock_version`, `V2.27`) → **409 `4091`** ante edición concurrente, pero `lockVersion` no
-  viaja en el request ni en el response (G-8). `V2.27` suma `UNIQUE (organism_procedure_id, location_id)` y
-  `UNIQUE (slug, organism_procedure_id)`; una violación no se traduce y sale como 500 (G-9).
+  viaja en el request ni en el response (G-8). Los `UNIQUE` de `V2.27` los reemplazan los índices parciales de `V2.34`.
 - **Tag** (`/api/tag`, PPDT-5.8): `{ id, slug, local, organismId }`, global ⇔ sin organismo. Integrado (BO-16); contrato
   en §7.0.2. 🆕 `GET /api/tag/public` (sin auth) devuelve solo las globales. Las reglas de integridad de la tabla (`uk_tags_slug_organism`, `chk_tags_scope_consistency`) no cambiaron.
-- Logs internos (`ProcedureVisitLog`, `SearchLog`): sin endpoints de backoffice. Portal: `GET /api/procedure/{slug}`,
-  `/api/procedure/search` y feedback ciudadano (§7.0.2).
+- Portal: `GET /api/procedure/{slug}`, `/api/procedure/search` y feedback ciudadano (§7.0.2). Los logs internos
+  (`ProcedureVisitLog`, `SearchLog`) se leen solo agregados, por `/api/analytics/*` (§5.6).
+
+### 5.6 Feedback, Auditoría y Analítica (🆕 `cd1c702`)
+
+> 🚨 **`/api/audit` y `/api/analytics/*` responden 500 en Postgres con `cd1c702` tal cual** (G-36; probado). Todo lo que
+> sigue se probó con `e2e/backend-local/consultas-postgres.patch` aplicado. Por eso el front los usa en real solo en
+> `start:local`, y en mock en staging y prod. El feedback no necesita el parche: va en real en `start:local`, staging y
+> prod, y requiere backend >= `cd1c702`.
+
+**Feedback — `/api/procedure-feedback`** (`fb2b7b3`, PPDT-45). Los tres exigen
+`hasAnyRole('SUPERADMIN','ADMIN_BACKOFFICE') and hasAuthority('MODERATE_FEEDBACK')`. Probado en
+`e2e/tramos/05_feedback.py`.
+
+| Endpoint | Request | Respuesta |
+|---|---|---|
+| `GET /api/procedure-feedback` | `?otlId=&organismId=&status=` (`PENDING`, default; `APPROVED`; `REJECTED`) | 200 (2013), lista **sin paginar**, de la más vieja a la más nueva |
+| `POST /{id}/moderate` | sin cuerpo | 200 (2002), queda `APPROVED` · 404 `4073` |
+| `POST /{id}/reject` | sin cuerpo | 200 (2002), queda `REJECTED` · 404 `4073` |
+
+```json
+{ "id": "uuid", "otlId": "uuid", "organismId": "uuid", "useful": true, "comment": "string|null",
+  "moderationStatus": "PENDING", "submittedAt": "2026-12-14T13:00:00", "reviewedById": "uuid|null", "reviewedAt": null }
+```
+- Sin nombres de la ficha ni del organismo: se resuelven aparte, y ADMIN_BACKOFFICE no puede (G-5). Moderar una opinión ya
+  moderada pisa la decisión anterior, sin conflicto (G-42). UUID o `status` inválido → 500 `5000` (G-18).
+- La envía el portal: `POST /api/procedure/{slug}/feedback` con `{ useful*, comment (máx. 2000), recaptchaToken }`. Un
+  comentario aprobado no se publica en ningún lado: `GET /api/procedure/{slug}` no lo trae.
+
+**Auditoría — `GET /api/audit`** (`2599fa1`, PPDT-51; `hasRole('SUPERADMIN')`). Probado en `e2e/tramos/04_auditoria.py`.
+- Query, todo opcional: `entityType`, `action` (igualdad sin distinguir mayúsculas, máx. 100), `actorUserId`, `from`, `to`
+  (`LocalDateTime` ISO, inclusivos), `page` (0), `size` (50, máximo 50). `from > to`, `page < 0` o `size < 1` → 400 `4012`.
+- 200 (2013): `{ content[], pageNumber, pageSize, totalElements, totalPages, last }`, del más nuevo al más viejo. Evento:
+  `{ id, entityType, entityId, action, actorUserId, oldData, newData, createdAt }`. `oldData` y `newData` son **JSON dentro
+  de un string**; `actorUserId` es un UUID sin nombre ni email.
+
+| `entityType` | `action` |
+|---|---|
+| `USER` | `CREATE` · `DELETE` · `STATUS_CHANGE` |
+| `USER_ROLE_ASSIGNMENT` | `ASSIGN` |
+| `ROLE` · `PERMISSION` · `PROCEDURE_TEMPLATE` | `CREATE` · `UPDATE` · `DELETE` |
+| `ORGANISM_PROCEDURE_LOCATION` | `CREATE` · `UPDATE` (incluye enviar a revisión) · `PUBLISH` · `UNPUBLISH` · `REJECT` · `DELETE` |
+
+No se audita el cambio de email ni de contraseña, adopciones, puntos de atención, organismos, catálogos ni la moderación
+(G-42).
+
+**Analítica — `GET /api/analytics/{top-procedures|frequent-searches|satisfaction}`** (`0fc25bc`, PPDT-39;
+`VIEW_ANALYTICS`). Probado en `e2e/tramos/06_inicio.py`. Query opcional: `from`, `to` (`yyyy-MM-dd`, `to` inclusivo),
+`organismId`, `limit` (1 a 100, default 10; fuera de rango → 500 `5000`, G-18).
+
+| Métrica | Elemento de `data` (2013) | Limitación |
+|---|---|---|
+| `top-procedures` | `{ procedureId, title, organismId, organismName, views }` | **Siempre vacía**: lee `metric_events`, que nadie escribe (G-38) |
+| `frequent-searches` | `{ searchTerm, searches }` | **Siempre vacía con `organismId`** (G-39) |
+| `satisfaction` | `{ procedureId, title, organismId, organismName, totalResponses, usefulResponses, notUsefulResponses, satisfactionRate }` | Cuenta todas las opiniones, también las pendientes y las rechazadas |
+
+`procedureId` es el id de la **plantilla**. 🚨 **No aplica el alcance:** ADMIN_ORGANIZATION lee los datos de cualquier
+organismo con otro `organismId`, o de todos si no lo manda (G-37, probado).
 
 ---
 
@@ -1057,7 +1177,8 @@ El trámite son **4 recursos encadenados** (plantilla → adopción → ficha po
 ```json
 { "mailTo": "user@dominio.com", "clientApp": "PORTAL" }
 ```
-→ **200** `MessageDTO` (2007). Envío `@Async`. **Errores:** `400` (4001) usuario inexistente o inactivo · `400` validación.
+→ **200** `MessageDTO` (2007). Envío `@Async`. **Errores:** `400` (4001) usuario inexistente o inactivo · `400` validación ·
+🆕 `429` con `Retry-After` (`cd1c702`): 3 por email y 10 por IP cada 60 s; misma forma que en el login (§2).
 
 **`POST /api/email/change-pass`** — cambia la contraseña vía token del enlace. Body `ChangePasswordDTO`:
 
@@ -1120,6 +1241,30 @@ si falta token · `400` `{ "success": false, "message": "Error al verificar el r
 
 ## 7. Discrepancias y pendientes (LEER)
 
+### 7.0.5 `origin/dev` @ `cd1c702` (2026-12-10) — rechazo, versiones, auditoría, moderación y analítica
+
+**Resumen:** 20 commits sobre `586b670`, migraciones `V2.32` a `V2.35`. **No está en staging** al 2026-12-14
+(`origin/staging` @ `0a555df` contiene solo `586b670`; OPS-1 reabierto). Probado por API y pantalla contra el backend local
+(`e2e/backend-local/` + `e2e/tramos/`), salvo lo marcado como leído en cada sección. Pedidos en `PEDIDOS_BACKEND.md`
+(auditoría 2026-12-14).
+
+| Cambio | Commit | Detalle | Front |
+|---|---|---|---|
+| 💥 Workflow con rechazo — G-4 ✅ | `30d7d4d` | `RECHAZADO`, `POST /{id}/reject` con motivo, `GET /{id}/versions`; `DESPUBLICADO` es final. `V2.35`. §5.5 | "Rechazar" con motivo, historial de versiones; se quitó "Republicar" |
+| 💥 Unicidad entre activas — G-9 🟠 | `00479ce` | Índices parciales, slug único en la provincia, 409 `4072`. `V2.34`. §5.5 | Texto propio para cada choque |
+| Baja en cascada — G-9 🟠 | `022c857` | El `DELETE` de la adopción despublica sus fichas. §5.5 | La confirmación lo avisa; `4077` con texto propio |
+| Usuarios con rol — G-13 🟠, G-26 🟠 | `f7c1141` | `role` y `activeAssignments` en los `GET`. §3.2 | Columna y filtro de rol; se ocultan acciones sobre cuentas SA/AB |
+| Límite de pedidos | `39da79c` | 429 con `Retry-After`. §2, §6.1 | Texto con la espera, sin diálogo global |
+| Moderación de feedback | `fb2b7b3` | `/api/procedure-feedback`, `MODERATE_FEEDBACK`. `V2.32`. §5.6 | `feedback` en real en local, staging y prod |
+| Auditoría | `2599fa1` | `GET /api/audit`. `V2.33` (índices). §5.6 | `auditoria` en real solo en local (G-36) |
+| Analítica | `0fc25bc` | `GET /api/analytics/*`. §5.6 | Feature nuevo `analitica`, en real solo en local (G-36) |
+| Vigencia en el portal | `ff16abb` | Solo tests | Sin impacto |
+
+**Sin cambios en `cd1c702`:** cierre de asignaciones (G-20, G-21), `assignable_by_org_admin` (G-23), alcance de
+`change-password` (G-31), borrado definitivo de usuario (G-13), `lockVersion` y versión al editar (G-8), paginación (G-7),
+vigencia de la adopción al editar fichas (G-27), zona horaria (G-32), `GlobalExceptionHandler` para errores de parámetros
+(G-18). Siguen sin endpoint los datos del Inicio que no son analítica (`dashboard`).
+
 ### 7.0.4 `origin/dev` @ `586b670` (2026-11-18) — ficha editable, organismo en sesión y cuentas privilegiadas
 
 **Resumen:** 13 commits sobre `58d383a` (8 de código, 5 de documentación; una migración, `V2.31`). El backend resolvió
@@ -1145,8 +1290,7 @@ en `PEDIDOS_BACKEND.md` (auditoría 2026-11-19).
 **Sin cambios en `586b670`:** `GlobalExceptionHandler` y `messages.properties` (G-18, G-25), `UserResponseDTO` sin rol
 ni asignaciones y borrado definitivo (G-13), cierre de asignaciones (G-20, G-21), `assignable_by_org_admin` (G-23),
 `reject` / `return-to-draft` (G-4), `lockVersion` y versiones (G-8), paginación (G-7), adopciones de plantillas
-desactivadas (G-11), AGENT por `PUT`/`DELETE` (G-24). Siguen sin endpoint: métricas (dashboard), auditoría y lectura /
-moderación de feedback.
+desactivadas (G-11), AGENT por `PUT`/`DELETE` (G-24). Métricas, auditoría y moderación de feedback salieron después, en `cd1c702` (§7.0.5).
 
 ### 7.0.3 `origin/dev` @ `58d383a` (2026-11-16) — grants, asignación de roles y workflow de fichas
 
@@ -1272,7 +1416,7 @@ en los controllers que ya consumimos (`AuthController`, incluido `/me`, no cambi
 | PPDT-5.2 (orden 2) | ✅ **Salió en `545fffa`** (§7.0.2). Aislamiento por organismo | ADMIN_ORGANIZATION y AGENT ven solo su organismo (BO-14) |
 | PPDT-5.4 / 5.5 / 5.6 | ✅ **Salió en `23fd8f9`** (§7.0.2). API de plantillas, adopción por organismo, versiones (OTL) y publicación | Desbloquea Trámites. Permisos `CREATE/READ/DELETE_PROCEDURE`. La 5.6 está bloqueada por la decisión D-3: quién aprueba la publicación (BO-15) |
 | PPDT-5.8 | ✅ **Salió en `84fde37`** (§7.0.2). API de `Tag` | Coincide con el modelo global/local ya implementado. Suma que un AGENT solo opera etiquetas locales de su organismo (BO-16) |
-| PPDT-5.13 / 5.15 / 5.21 | Métricas (`MANAGER`), moderación de feedback, auditoría de cambios sensibles | Desbloquean Dashboard, Feedback y Auditoría |
+| PPDT-5.13 / 5.15 / 5.21 | ✅ **Salieron en `cd1c702`** (§7.0.5). Métricas (`MANAGER`), moderación de feedback, auditoría de cambios sensibles | Feedback en real; Analítica y Auditoría solo en local hasta G-36 |
 | PPDT-5.17 | Desactivar los códigos de permiso duplicados en español | Sin impacto: el front ya usa los códigos en inglés |
 
 ~~⚠️ `GET /api/user` (listado de usuarios) no tiene tarjeta en el backlog del backend. Hay que pedirlo (BO-17).~~ Entregado en `4715be1` (§3.2).
@@ -1321,15 +1465,16 @@ E. **🆕 Nuevos códigos de error** 4053, 4055, 4063, 4065–4075 (§1.6) — s
 2. ~~Trámites/Variantes y Tag siguen sin API~~ — **superado en `23fd8f9`/`84fde37`**: los 4 recursos de trámites y
    `/api/tag` están expuestos (§5.5, §7.0.2). El front los integró (BO-15, BO-16, BO-19); en staging y prod
    la cadena entera va en real desde la rama `feat/alinear-backend-586b670`, que requiere backend >= `586b670`
-   (en staging desde el 2026-11-19; OPS-1 cumplido de nuevo, `PEDIDOS_BACKEND.md`); siguen en mock dashboard, auditoría y feedback (sin endpoint). `tramite.service`/`etiqueta.service` ya no existen.
+   (en staging desde el 2026-11-19). Desde `cd1c702` hay API de feedback, auditoría y analítica (§5.6): en staging y
+   prod siguen en mock `auditoria`, `analitica` (G-36) y `dashboard` (sin endpoint). `tramite.service`/`etiqueta.service` ya no existen.
 
 2-bis. **🚨 El menú del backoffice debe construirse desde `permissions`, no desde el rol.** Con el modelo nuevo,
    `AGENT`, `MANAGER` y `USER` no tienen **ningún** permiso de los ABMs del backoffice: si el menú se arma por rol,
    ven ítems que devuelven 403 al entrar. Y al revés: `ADMIN_BACKOFFICE` **no** tiene permisos de Organismo/Tipo de
    Organismo en el seed (§4.2), así que ese módulo le va a dar 403 aunque el rol "suene" a que puede.
 
-3. ~~No hay listado de usuarios~~ — **superado en `4715be1`**: `GET /api/user` existe (§3.2), sin paginación (G-7) y con
-   `role` en `null` (G-13). El front ya lo consume (BO-22).
+3. ~~No hay listado de usuarios~~ — **superado en `4715be1`**: `GET /api/user` existe (§3.2), sin paginación (G-7) y, desde
+   `cd1c702`, con `role` (G-13). El front ya lo consume (BO-22).
 
 4. **No hay endpoint de subida de archivos** (`/api/storage/upload` comentado) ni presigned URLs; además storage
    ahora exige auth. Archivos solo por clave + `GET /download/{fileName}` (binario, con token).
@@ -1350,7 +1495,7 @@ E. **🆕 Nuevos códigos de error** 4053, 4055, 4063, 4065–4075 (§1.6) — s
    (El auto-registro `POST /api/auth/register` sigue requiriendo activación por email.)
 
 10. **Detalles a consumir tal cual:** clave `lockeTime` (typo) en `UserResponseDTO`; rutas de storage con posible
-    doble barra; `cuit`/`cuil`/`activeAssignments` pueden venir `null`; el password de **register** exige complejidad
+    doble barra; `cuit`/`cuil` pueden venir `null`; el password de **register** exige complejidad
     (mayúscula+número+símbolo, ej. `Password123!`) o devuelve 406 (`4034`).
 
 ---
@@ -1397,14 +1542,16 @@ Orden sugerido (lo desbloqueado por backend primero):
   fichas y puntos de atención) va en real con `npm run start:local`, en staging y en prod, y en mock en `ng serve`.
   Fichas y puntos pasaron a real en la rama `feat/alinear-backend-586b670` y requieren backend >= `586b670`
   (en staging desde el 2026-11-19; OPS-1 cumplido de nuevo, `PEDIDOS_BACKEND.md`). Etiquetas: real en todos los entornos.
-- [x] **Listado de usuarios** (§3.2): `GET /api/user` consumido (BO-22); rol y organismo pendientes de backend (G-13).
+- [x] **Listado de usuarios** (§3.2): `GET /api/user` consumido (BO-22), con rol desde `cd1c702`; nombre y organismo pendientes de backend (G-13).
+- [x] **🆕 `cd1c702`** (§5.5, §5.6, §7.0.5): rechazo con motivo e historial de fichas, cascada de la adopción, 429, rol en
+  usuarios, moderación de feedback, auditoría y analítica. Auditoría y analítica, en real solo en `start:local` (G-36).
 - [ ] **Bloqueado por backend** (§7): upload; cambio de rol de un usuario existente (G-20). Coordinar con backend o mantener mocks.
 
 ---
 
 *Generado a partir del código de `D:/proyectos/PortalMisiones-backend/backend` @ commit `d800be0` (dev, 2026-07-29);
 actualizado con los relevamientos de `origin/dev` @ `2e41090` (§7.0), `0ea13a0` (§7.0.1), `23fd8f9` (2026-10-10, §7.0.2),
-`58d383a` (2026-11-16, §7.0.3) y `586b670` (2026-11-18, §7.0.4).
+`58d383a` (2026-11-16, §7.0.3), `586b670` (2026-11-18, §7.0.4) y `cd1c702` (2026-12-10, §7.0.5).
 Ante dudas, contrastar con Swagger en vivo (`/swagger-ui.html`) y la colección Postman del backend
 (`docs/Portal_Tramite_Misiones.postman_collection.json`, actualizada en `PPDT-20` con los permisos por endpoint).*
 

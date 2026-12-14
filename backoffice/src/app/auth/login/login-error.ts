@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { API_CODES } from '@core/constants/api-codes.constants';
 import { extractErrorCode } from '@core/models/api-response.model';
+import { textoLimiteDeIntentos } from '@core/utils/limite-intentos.utils';
 import { NoBackofficeAccessError } from '@core/errors/no-backoffice-access.error';
 
 export const LOGIN_SIN_CONEXION =
@@ -40,6 +41,9 @@ export function mensajeErrorLogin(err: unknown): string {
     // Sin respuesta del servidor: caído, sin red, puerto ocupado por otro servicio o CORS.
     if (err.status === 0) return LOGIN_SIN_CONEXION;
     if (err.status >= 500) return LOGIN_SERVIDOR_CAIDO;
+    // Límite de intentos por minuto (no es el bloqueo de la cuenta, `4015`): dice cuánto esperar.
+    const limite = textoLimiteDeIntentos(err);
+    if (limite) return limite;
     // 4xx: el motivo se lee del CÓDIGO de negocio, nunca del `message` del backend. Contraseña incorrecta
     // (401 `4016`) y email inexistente (404 `4023`) comparten texto a propósito: no se revela qué emails tienen cuenta.
     const code = extractErrorCode(err.error);

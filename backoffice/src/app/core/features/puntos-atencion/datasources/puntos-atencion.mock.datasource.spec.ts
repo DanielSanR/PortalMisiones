@@ -1,5 +1,6 @@
 import { firstValueFrom } from 'rxjs';
 import { environment } from '@env/environment';
+import { registrarFichas } from '@core/mocks/fichas-activas.mock';
 import { PuntosAtencionMockDataSource } from './puntos-atencion.mock.datasource';
 import { PuntoAtencionFormValue } from '../models/punto-atencion.vm';
 
@@ -10,7 +11,10 @@ const FORM: PuntoAtencionFormValue = {
 describe('PuntosAtencionMockDataSource · filtro por ficha (?organismProcedureLocationId=)', () => {
   let ds: PuntosAtencionMockDataSource;
 
-  beforeEach(() => { ds = new PuntosAtencionMockDataSource(); });
+  beforeEach(() => {
+    registrarFichas([]); // el registro es del módulo: otro spec pudo dejar `fl-1` desactivada
+    ds = new PuntosAtencionMockDataSource();
+  });
 
   it('sin filtro lista activos e inactivos de todas las fichas', async () => {
     const lista = await firstValueFrom(ds.list());
@@ -34,6 +38,23 @@ describe('PuntosAtencionMockDataSource · filtro por ficha (?organismProcedureLo
       horarios: pa2.horarios ?? '', latitud: pa2.latitud!, longitud: pa2.longitud!, activo: true,
     }));
     expect((await firstValueFrom(ds.list({ fichaId: 'fl-1' }))).map((p) => p.id)).toEqual(['pa-2']);
+  });
+});
+
+describe('PuntosAtencionMockDataSource · ficha desactivada', () => {
+  afterEach(() => registrarFichas([]));
+
+  const codigo = (promesa: Promise<unknown>): Promise<number | null> =>
+    promesa.then(() => null, (err: { error: { code: number } }) => err.error.code);
+
+  it('no acepta crear ni editar puntos (4077), y sí desactivarlos, como el backend', async () => {
+    const ds = new PuntosAtencionMockDataSource();
+    registrarFichas([{ id: 'fl-1', activa: false }, { id: 'f-1', activa: true }]);
+
+    expect(await codigo(firstValueFrom(ds.create({ ...FORM, fichaId: 'fl-1' })))).toBe(4077);
+    expect(await codigo(firstValueFrom(ds.update('pa-1', { ...FORM, fichaId: 'fl-1' })))).toBe(4077);
+    expect(await codigo(firstValueFrom(ds.desactivar('pa-1')))).toBeNull();
+    expect(await codigo(firstValueFrom(ds.create(FORM)))).toBeNull();
   });
 });
 

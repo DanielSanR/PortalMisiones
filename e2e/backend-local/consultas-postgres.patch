@@ -1,0 +1,69 @@
+Parche SOLO para el backend local de los e2e (no está en el repo del backend). Postgres no infiere el tipo de un
+parametro en `:x is null` ni en `lower(:x)`: sin esto /api/audit y /api/analytics/* responden 500 con cualquier filtro.
+Quitarlo cuando el backend lo corrija (PEDIDOS_BACKEND.md).
+
+diff --git a/src/main/java/org/silicon/misiones/portal_misiones/repository/AnalyticsRepository.java b/src/main/java/org/silicon/misiones/portal_misiones/repository/AnalyticsRepository.java
+index 0f4a12b..b41ba7b 100644
+--- a/src/main/java/org/silicon/misiones/portal_misiones/repository/AnalyticsRepository.java
++++ b/src/main/java/org/silicon/misiones/portal_misiones/repository/AnalyticsRepository.java
+@@ -25,8 +25,8 @@ public interface AnalyticsRepository extends Repository<ProcedureFeedback, UUID>
+             join location.organismProcedure organismProcedure
+             join organismProcedure.procedureTemplate template
+             join organismProcedure.organism organism
+-            where (:fromDate is null or feedback.submittedAt >= :fromDate)
+-              and (:toDate is null or feedback.submittedAt < :toDate)
++            where (cast(:fromDate as LocalDateTime) is null or feedback.submittedAt >= :fromDate)
++              and (cast(:toDate as LocalDateTime) is null or feedback.submittedAt < :toDate)
+               and (:organismId is null or organism.id = :organismId)
+             group by template.id, template.titleBase, organism.id, organism.name
+             order by count(feedback) desc, template.titleBase asc
+diff --git a/src/main/java/org/silicon/misiones/portal_misiones/repository/AuditEventRepository.java b/src/main/java/org/silicon/misiones/portal_misiones/repository/AuditEventRepository.java
+index 1abbbf7..7fd7491 100644
+--- a/src/main/java/org/silicon/misiones/portal_misiones/repository/AuditEventRepository.java
++++ b/src/main/java/org/silicon/misiones/portal_misiones/repository/AuditEventRepository.java
+@@ -14,11 +14,11 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID> {
+ 
+     @Query("""
+             SELECT event FROM AuditEvent event
+-            WHERE (:entityType IS NULL OR LOWER(event.entityType) = LOWER(:entityType))
++            WHERE (cast(:entityType as string) IS NULL OR LOWER(event.entityType) = LOWER(cast(:entityType as string)))
+               AND (:actorUserId IS NULL OR event.actorUserId = :actorUserId)
+-              AND (:action IS NULL OR LOWER(event.action) = LOWER(:action))
+-              AND (:fromDate IS NULL OR event.createdAt >= :fromDate)
+-              AND (:toDate IS NULL OR event.createdAt <= :toDate)
++              AND (cast(:action as string) IS NULL OR LOWER(event.action) = LOWER(cast(:action as string)))
++              AND (cast(:fromDate as LocalDateTime) IS NULL OR event.createdAt >= :fromDate)
++              AND (cast(:toDate as LocalDateTime) IS NULL OR event.createdAt <= :toDate)
+             ORDER BY event.createdAt DESC
+             """)
+     Page<AuditEvent> search(
+diff --git a/src/main/java/org/silicon/misiones/portal_misiones/repository/MetricEventRepository.java b/src/main/java/org/silicon/misiones/portal_misiones/repository/MetricEventRepository.java
+index afdfa33..d02e410 100644
+--- a/src/main/java/org/silicon/misiones/portal_misiones/repository/MetricEventRepository.java
++++ b/src/main/java/org/silicon/misiones/portal_misiones/repository/MetricEventRepository.java
+@@ -23,8 +23,8 @@ public interface MetricEventRepository extends JpaRepository<MetricEvent, UUID>
+             join organismProcedure.procedureTemplate template
+             join organismProcedure.organism organism
+             where event.eventType = :eventType
+-              and (:fromDate is null or event.occurredAt >= :fromDate)
+-              and (:toDate is null or event.occurredAt < :toDate)
++              and (cast(:fromDate as LocalDateTime) is null or event.occurredAt >= :fromDate)
++              and (cast(:toDate as LocalDateTime) is null or event.occurredAt < :toDate)
+               and (:organismId is null or organism.id = :organismId)
+             group by template.id, template.titleBase, organism.id, organism.name
+             order by count(event) desc, template.titleBase asc
+diff --git a/src/main/java/org/silicon/misiones/portal_misiones/repository/SearchLogRepository.java b/src/main/java/org/silicon/misiones/portal_misiones/repository/SearchLogRepository.java
+index dbe7df2..9f1a59f 100644
+--- a/src/main/java/org/silicon/misiones/portal_misiones/repository/SearchLogRepository.java
++++ b/src/main/java/org/silicon/misiones/portal_misiones/repository/SearchLogRepository.java
+@@ -28,8 +28,8 @@ public interface SearchLogRepository extends JpaRepository<SearchLog, UUID> {
+                 search.searchTerm, count(search))
+             from SearchLog search
+             where search.searchTerm <> ''
+-              and (:fromDate is null or search.occurredAt >= :fromDate)
+-              and (:toDate is null or search.occurredAt < :toDate)
++              and (cast(:fromDate as OffsetDateTime) is null or search.occurredAt >= :fromDate)
++              and (cast(:toDate as OffsetDateTime) is null or search.occurredAt < :toDate)
+               and (:organismId is null or exists (
+                   select location.id from OrganismProcedureLocation location
+                   where location.id = search.organismProcedureLocationId

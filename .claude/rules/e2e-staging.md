@@ -3,7 +3,17 @@ paths:
   - "e2e/**"
 ---
 
-# E2E contra staging (`e2e/`)
+# E2E del backoffice (`e2e/`)
+
+Dos suites, con reglas distintas:
+- **`e2e/tramos/`** → backend **local** en Docker, con base descartable (`e2e/backend-local/levantar.sh`). Es la de todo cambio
+  que dependa de un backend más nuevo que staging. Crea y modifica lo que necesite, se niega a correr si el backend o el
+  front no son locales, y usa las cuentas del seed (`comun.py`). Cómo correrla: `e2e/tramos/README.md`.
+  Un script por tramo; cada caso opera la UI y confirma por API. Un caso que documenta una falla del backend lo dice en el
+  título y falla cuando la corrijan. El login admite 5 pedidos por minuto y cuenta: reusar la sesión de `Api` y `pagina`.
+- **`e2e/roles/`** → **staging**. Todo lo que sigue es para esta.
+
+## Contra staging
 
 Playwright para Python (Firefox headless) contra `ng serve --configuration staging` en `:4200` (el `/api` va por proxy a
 **staging**). Un script por rol en `e2e/roles/` sobre `comun.py`. Detalle: `e2e/roles/README.md` y `QA e2e en vivo — staging.md`.
@@ -34,7 +44,9 @@ Playwright para Python (Firefox headless) contra `ng serve --configuration stagi
 - Usar el token del SUPERADMIN para ejecutar un caso de otro rol (solo lecturas rotuladas y activar usuarios de muestra).
 - Probar contraseñas incorrectas más de una vez (un solo caso, y después verificar por API que la cuenta sigue logueando).
 - Correr contra producción, o apuntar `E2E_BASE_URL` a otra cosa que el dev server local con proxy a staging.
-- Dar por "probado en real" algo que corrió con datos mock: en staging siguen en mock `dashboard`, `auditoria` y `feedback`.
+- Dar por "probado en real" algo que corrió con datos mock: en staging van en mock `dashboard`, `auditoria` y `analitica`. Ni
+  por "probado en staging" algo que solo corrió en `e2e/tramos/`.
 
-Ejemplo canónico: `e2e/roles/04_agent.py` (rol sin escritura: gating + negativos por API) sobre `e2e/roles/comun.py`.
+Ejemplo canónico: `e2e/roles/04_agent.py` (rol sin escritura: gating + negativos por API) sobre `e2e/roles/comun.py`; en local,
+`e2e/tramos/01_fichas.py` sobre `e2e/tramos/comun.py`.
 Lo verifica: revisión manual de `log.txt` y `resultados.json` de la corrida; `git status` sin `e2e/.env` ni capturas con datos sensibles.

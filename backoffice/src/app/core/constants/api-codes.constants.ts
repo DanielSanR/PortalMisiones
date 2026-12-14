@@ -88,7 +88,8 @@ export const API_CODES = {
   CATEGORY_PARENT_IS_DESCENDANT: 4075,
   // Evento de vida asignado a un trámite: no se puede renombrar (409).
   LIFE_EVENT_ASSIGNED: 4076,
-  // Transición de publicación de la ficha no permitida desde el estado actual (409, backend `dev` 5186ab1).
+  // Transición de publicación de la ficha no permitida desde el estado actual (409). También: publicar o despublicar
+  // una ficha inactiva, y crear o editar un punto de atención de una ficha inactiva (backend `cd1c702`).
   PUBLICATION_TRANSITION_INVALID: 4077,
   // Adopción solapada: misma plantilla, mismo organismo, vigencias que se pisan (409). El backend de `dev`
   // ya trae el mensaje (en staging desde el 2026-11-16); un backend anterior manda la clave cruda

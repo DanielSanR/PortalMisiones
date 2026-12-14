@@ -7,21 +7,18 @@ import { FichaBase, FichaFormData, FichaLocal, FichaLocalidadOpcion } from '../m
  */
 
 /**
- * Lo ya ocupado, para validar duplicados antes de guardar. Cuentan TODAS las fichas del alcance visible
- * (activas y desactivadas) menos la que se edita: los UNIQUE del backend (`V2.27`) no distinguen `active`.
- * Los slugs se comparan contra todas; las localidades, solo contra las de la adopción.
+ * Lo ya ocupado, para validar duplicados antes de guardar. Cuentan solo las fichas ACTIVAS del alcance visible,
+ * menos la que se edita (`ensureActiveUniqueness` del backend): una desactivada libera su localidad y su slug.
+ * Las localidades se comparan dentro de la adopción; los slugs, contra todas. El slug es único en toda la
+ * provincia: el de una ficha de otro organismo no se ve acá y lo rechaza el backend (409 `4072`).
  */
 export function fichasOcupadas(
   todas: FichaLocal[], fichaId: string | null, adopcionId: string | null,
 ): FichaFormData['ocupadas'] {
-  const otras = todas.filter((f) => f.id !== fichaId);
+  const otras = todas.filter((f) => f.activa && f.id !== fichaId);
   const deLaAdopcion = adopcionId ? otras.filter((f) => f.adopcionId === adopcionId) : [];
-  const conFichaActiva = new Set(deLaAdopcion.filter((f) => f.activa).map((f) => f.localidadId));
   return {
     localidadIds: [...new Set(deLaAdopcion.map((f) => f.localidadId))],
-    localidadIdsDesactivadas: [...new Set(deLaAdopcion
-      .map((f) => f.localidadId)
-      .filter((id) => !conFichaActiva.has(id)))],
     slugs: otras.map((f) => canonicalizarSlug(f.slug)),
   };
 }
@@ -42,8 +39,8 @@ export function opcionesDeLocalidad(localidades: FichaLocalidadOpcion[]): FichaL
  * decide si recargar o volver a llamar con la base nueva para guardar a sabiendas). Es una mitigación, no un
  * candado: entre esa lectura y el PUT queda una ventana de milisegundos.
  *
- * `activa` se compara aparte de la versión: desactivar (`DELETE`) una ficha que no está publicada no cambia ni
- * la versión ni el estado, y el PUT (que lleva `active`) la reactivaría sin que nadie lo pidiera.
+ * Todo cambio suma una versión (también el `DELETE`); estado y `activa` se comparan igual porque pisarlos es lo
+ * más caro: el PUT lleva `active` y reactivaría una ficha que otro desactivó.
  */
 export function cambioDesdeLaBase(actual: FichaBase, base: FichaBase): boolean {
   return actual.version !== base.version || actual.estado !== base.estado || actual.activa !== base.activa;
@@ -60,9 +57,9 @@ export function quedoPublicadaEInactiva(ficha: Pick<FichaLocal, 'estado' | 'acti
 }
 
 /**
- * La ficha tal como la deja "Desactivar" (`DELETE` lógico), con la regla del backend: `active=false` y, si
- * estaba publicada, `DESPUBLICADO`; cualquier otro estado se conserva.
+ * La ficha tal como la deja "Desactivar" (`DELETE` lógico), con la regla del backend: `active=false`, una versión
+ * más y, si estaba publicada, `DESPUBLICADO`; cualquier otro estado se conserva.
  */
-export function trasDesactivar<T extends Pick<FichaLocal, 'estado' | 'activa'>>(ficha: T): T {
-  return { ...ficha, activa: false, estado: ficha.estado === 'PUBLICADO' ? 'DESPUBLICADO' : ficha.estado };
+export function trasDesactivar<T extends Pick<FichaLocal, 'estado' | 'activa' | 'version'>>(ficha: T): T {
+  return { ...ficha, activa: false, version: ficha.version + 1, estado: ficha.estado === 'PUBLICADO' ? 'DESPUBLICADO' : ficha.estado };
 }

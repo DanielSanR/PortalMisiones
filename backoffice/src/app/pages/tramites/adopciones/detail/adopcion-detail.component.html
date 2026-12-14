@@ -59,7 +59,7 @@
         </section>
 
         <section class="ficha-paneles__panel" aria-labelledby="adopdet-editar" *appHasPermission="'UPDATE_ADOPTION'">
-          <h3 class="ficha-paneles__titulo" id="adopdet-editar">Vigencia y estado</h3>
+          <h3 class="ficha-paneles__titulo" id="adopdet-editar">{{ estado.valor.habilitada ? 'Vigencia' : 'Vigencia y estado' }}</h3>
           <!-- Guardado en el lugar: el pie es propio (no el flotante de `app-form-actions`) y va proyectado
                dentro del `<form>` del motor, así "Guardar cambios" lo envía. -->
           <app-dynamic-form [fields]="campos" [initialData]="inicial" [requireChanges]="true" [hideButtons]="true"
@@ -68,14 +68,14 @@
               <!-- Cada botón es UN solo nodo que alterna su estado (nunca dos `<button>` en `@if` / `@else`): al
                    guardar o descartar el formulario vuelve a "sin cambios" y el foco tiene que quedar donde estaba
                    (WCAG 2.4.3). Sin cambios siguen enfocables y dicen por qué no actúan (`appUnavailable`, que
-                   además anula el envío); `disabled` nativo solo mientras guarda. -->
-              <button type="button" mat-stroked-button color="primary" [disabled]="marco.guardando"
-                      [appUnavailable]="sinCambios && !marco.guardando ? 'No hay cambios para descartar' : false"
+                   además anula el envío). Tampoco mientras guarda: un `disabled` nativo suelta el foco. -->
+              <button type="button" mat-stroked-button color="primary"
+                      [appUnavailable]="marco.guardando ? guardandoTexto : sinCambios ? 'No hay cambios para descartar' : false"
                       (click)="descartar()">
                 Descartar
               </button>
-              <button type="submit" mat-flat-button color="primary" [disabled]="marco.guardando" [attr.aria-busy]="marco.guardando || null"
-                      [appUnavailable]="sinCambios && !marco.guardando ? 'No hay cambios para guardar' : false">
+              <button type="submit" mat-flat-button color="primary" [attr.aria-busy]="marco.guardando || null"
+                      [appUnavailable]="marco.guardando ? guardandoTexto : sinCambios ? 'No hay cambios para guardar' : false">
                 @if (marco.guardando) {
                   <i class="ph ph-spinner-gap spin" aria-hidden="true"></i>
                 } @else {
@@ -92,7 +92,8 @@
            `READ_VARIANT` (AB) no se muestra: el backend no le deja leer fichas. -->
       <section class="ficha-paneles__panel" aria-labelledby="adopdet-fichas" *appHasPermission="'READ_VARIANT'">
         <h3 class="ficha-paneles__titulo" id="adopdet-fichas">Fichas por localidad</h3>
-        <app-fichas-de-adopcion [adopcionId]="estado.valor.id" [habilitada]="estado.valor.habilitada"></app-fichas-de-adopcion>
+        <app-fichas-de-adopcion [adopcionId]="estado.valor.id" [habilitada]="estado.valor.habilitada" [revision]="estado.valor"
+                                (publicadas)="publicadas = $event"></app-fichas-de-adopcion>
       </section>
      </div>
     </div>

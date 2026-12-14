@@ -1,9 +1,9 @@
-import { RoleResponseDTO, RoleScopeType, PermissionResponseDTO } from '@core/models/role.model';
+import { RoleScopeType, PermissionResponseDTO } from '@core/models/role.model';
 
 /**
  * DTOs del backend real para gestión de usuarios (BACKEND_API_SPEC.md §3).
  * Propios del feature usuarios. Los envelopes (ResponseDTO/MessageDTO) son compartidos (@core/models).
- * Nota: `GET /api/user` lista los usuarios del alcance (sin paginado), pero todavía sin rol, organismo ni
+ * Nota: `GET /api/user` lista los usuarios del alcance (sin paginado) con su rol vigente, pero sin organismo ni
  * nombre (G-13).
  */
 
@@ -33,12 +33,12 @@ export interface CreateUserRequest {
   profileDto?: ProfileDto;
 }
 
-/** Rol embebido dentro de UserResponseDTO. */
+/** Rol embebido dentro de UserResponseDTO. `scopeType` llega en mayúsculas (`GLOBAL`), a diferencia de `/api/role`. */
 export interface UserRoleSummary {
   id: string;
   code: string;
-  description: string;
-  scopeType: RoleScopeType;
+  description: string | null;
+  scopeType: RoleScopeType | Uppercase<RoleScopeType>;
   assignableByOrgAdmin: boolean;
   permissions: PermissionResponseDTO[];
 }
@@ -58,7 +58,7 @@ export interface UserResponseDTO {
   failedAttempts: number;
   lockeTime: string | null;
   role: UserRoleSummary | null;
-  activeAssignments: RoleResponseDTO[] | null;
+  activeAssignments: UserRoleSummary[] | null;
   profileComplete: boolean;
 }
 

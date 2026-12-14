@@ -4,12 +4,10 @@
  * - `apiBaseUrl: ''` → same-origin; `proxy.local.cjs` reenvía `/api` a http://localhost:8080 (así el e2e
  *   puede usar la API vía :4200 igual que contra staging).
  * - Todo lo que expone `dev` va en real, incluidas fichas y puntos de atención. REQUIERE el backend local en
- *   `dev` >= `586b670` (desde ahí el response de la ficha trae su contenido completo: alta, edición, detalle y
- *   workflow funcionan). Con un checkout anterior las fichas llegan sin contenido y no se pueden editar (la UI
- *   lo avisa). Esto describe el backend LOCAL; staging tiene `586b670` desde el 2026-11-19.
- * - Requiere la base local migrada hasta `V2.30`: los grants de R-3 llegan con `V2.28` (+ `V2.30`: AGENT
- *   conserva solo READ/UPDATE_ADOPTION). Con una base anterior, Etiquetas, Adopciones y Puntos de atención
- *   responden 403.
+ *   `dev` >= `cd1c702`: el historial, el rechazo, la cascada al deshabilitar un trámite, el rol de los usuarios y
+ *   `MODERATE_FEEDBACK` no existen antes.
+ * - Requiere la base local con todas las migraciones de ese commit (hasta `V2.35`): los permisos salen de ahí, y con
+ *   una base anterior varias secciones responden 403 o quedan ocultas.
  */
 export const environment = {
   production: false,
@@ -35,12 +33,14 @@ export const environment = {
   dataSource: 'local' as 'mock' | 'local' | 'prod',
   featureOverrides: {
     // Usuarios: real (GET/POST /api/user y acciones de cuenta, BO-22). No se ofrecen la edición (sin endpoint)
-    // ni el borrado definitivo (G-13); `GET /api/user` lista por alcance, pero sin rol, organismo ni nombre (G-13).
+    // ni el borrado definitivo (G-13); `GET /api/user` lista por alcance, con el rol pero sin organismo ni nombre (G-13).
     usuarios: 'local',
+    // auditoria: /api/audit real → hereda default real. Es el único entorno donde va en real: necesita un backend
+    // >= `cd1c702` con `e2e/backend-local/consultas-postgres.patch` aplicado (sin él responde 500 siempre).
+    // feedback: /api/procedure-feedback real (backend >= `cd1c702`) → hereda default real.
+    // analitica: /api/analytics real → hereda default real. Mismo requisito que auditoria: solo acá, por el mismo parche.
     // Sin backend en ningún entorno:
     // geocodificacion: Nominatim real (externo) → hereda default real.
     dashboard: 'mock',
-    auditoria: 'mock',
-    feedback: 'mock',
   } as Partial<Record<string, 'mock' | 'local' | 'prod'>>,
 };

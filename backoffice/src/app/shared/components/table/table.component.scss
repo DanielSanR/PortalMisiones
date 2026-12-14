@@ -88,7 +88,7 @@
       font-size: var(--theme-icon-size-sm);
     }
 
-    &:hover:not([disabled]):not(.is-active) {
+    &:hover:not([aria-disabled='true']):not(.is-active) {
       background: var(--theme-surface-sunken);
     }
 
@@ -98,7 +98,7 @@
       font-weight: var(--theme-font-weight-semibold);
     }
 
-    &[disabled] {
+    &[aria-disabled='true'] {
       color: var(--theme-text-disabled);
       cursor: not-allowed;
     }

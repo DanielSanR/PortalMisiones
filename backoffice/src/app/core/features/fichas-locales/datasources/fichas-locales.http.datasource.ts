@@ -5,20 +5,22 @@ import { environment } from '@env/environment';
 import { ResponseDTO } from '@core/models/api-response.model';
 import { sinDialogoGlobal } from '@core/interceptors/http-error.interceptor';
 import { FichasLocalesDataSource } from './fichas-locales.datasource';
-import { FichasLocalesFiltro, OrganismProcedureLocationResponseDTO } from '../models/ficha-local.dto';
-import { toFichaLocal, toOrganismProcedureLocationRequest } from '../mappers/fichas-locales.mapper';
-import { FichaLocal, FichaLocalFormValue } from '../models/ficha-local.vm';
+import {
+  FichasLocalesFiltro, OrganismProcedureLocationRejectDTO, OrganismProcedureLocationResponseDTO, OtlVersionResponseDTO,
+} from '../models/ficha-local.dto';
+import { toFichaLocal, toOrganismProcedureLocationRequest, toVersionDeFicha } from '../mappers/fichas-locales.mapper';
+import { FichaLocal, FichaLocalFormValue, VersionDeFicha } from '../models/ficha-local.vm';
 import { TransicionBackend } from '../domain/workflow';
 
 /**
  * Implementación HTTP real (`/api/organism-procedure-location`, permisos `*_VARIANT` y
- * `PUBLISH_VARIANT`), contra el backend `dev` @ `586b670`.
+ * `PUBLISH_VARIANT`), contra el backend `dev` @ `cd1c702`.
  *
  * - El response trae la ficha completa (adopción, localidad, URL, requisitos, costos): lo leído con un
  *   `GET` es base suficiente para el `PUT`, que es reemplazo total.
  * - El alcance lo decide el backend (`OrganismScope`): global para SA/MANAGER, el organismo para AO/AGENT.
  * - Nada abre el diálogo global de error (`sinDialogoGlobal()`): cada pantalla traduce el error
- *   (`4012`, `4073`, `4077`, `4091`, y el 500 `5000` de los duplicados) con un texto propio.
+ *   (`4012`, `4072`, `4073`, `4077`, `4091`) con un texto propio.
  * - Todos los segmentos interpolados van con `encodeURIComponent`.
  */
 @Injectable()
@@ -69,6 +71,19 @@ export class FichasLocalesHttpDataSource extends FichasLocalesDataSource {
         `${this.urlDe(id)}/${encodeURIComponent(transicion)}`, null, sinDialogoGlobal(),
       )
       .pipe(map((res) => toFichaLocal(res.data)));
+  }
+
+  rechazar(id: string, motivo: string): Observable<FichaLocal> {
+    const body: OrganismProcedureLocationRejectDTO = { reason: motivo };
+    return this.http
+      .post<ResponseDTO<OrganismProcedureLocationResponseDTO>>(`${this.urlDe(id)}/reject`, body, sinDialogoGlobal())
+      .pipe(map((res) => toFichaLocal(res.data)));
+  }
+
+  getVersiones(id: string): Observable<VersionDeFicha[]> {
+    return this.http
+      .get<ResponseDTO<OtlVersionResponseDTO[]>>(`${this.urlDe(id)}/versions`, sinDialogoGlobal())
+      .pipe(map((res) => (res.data ?? []).map(toVersionDeFicha)));
   }
 
   desactivar(id: string): Observable<void> {

@@ -1,27 +1,29 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable, tap } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { AuditoriaRepository } from '../repositories/auditoria.repository';
-import { AuditoriaPaginaVM, AuditoriaQuery, AuditoriaRegistroVM } from '../models/auditoria.vm';
-
-const PAGINA_VACIA: AuditoriaPaginaVM = { registros: [], total: 0 };
+import { ActorVM, ConsultaDeAuditoria, PaginaDeAuditoriaVM } from '../models/auditoria.vm';
 
 /**
- * Facade de Auditoría (feature bloqueada por backend; corre en mock). Expone Observables
- * (async pipe; NO signals). Depende solo del repositorio. La paginación es server-side:
- * `pagina$` refleja la última página cargada.
+ * Facade de Auditoría. No guarda estado: filtros y paginado los resuelve el servidor en cada consulta, y la página
+ * vigente es de la pantalla que la pidió.
  */
 @Injectable({ providedIn: 'root' })
 export class AuditoriaFacade {
-  private readonly _pagina$ = new BehaviorSubject<AuditoriaPaginaVM>(PAGINA_VACIA);
-  readonly pagina$ = this._pagina$.asObservable();
-
   constructor(private auditoria: AuditoriaRepository) {}
 
-  loadPagina(query: AuditoriaQuery): Observable<AuditoriaPaginaVM> {
-    return this.auditoria.list(query).pipe(tap((pagina) => this._pagina$.next(pagina)));
+  /** Los eventos son de ejemplo (la fuente no es el backend): la pantalla lo avisa. */
+  get fuenteSimulada(): boolean {
+    return this.auditoria.fuenteSimulada;
   }
 
-  getById(id: number): Observable<AuditoriaRegistroVM> {
-    return this.auditoria.getById(id);
+  buscar(consulta: ConsultaDeAuditoria): Observable<PaginaDeAuditoriaVM> {
+    return this.auditoria.buscar(consulta);
+  }
+
+  /** Los posibles autores, ordenados por email (para el filtro y para ponerle nombre a cada `actorId`). */
+  getActores(): Observable<ActorVM[]> {
+    return this.auditoria.listarActores().pipe(
+      map((actores) => [...actores].sort((a, b) => a.email.localeCompare(b.email, 'es-AR'))),
+    );
   }
 }

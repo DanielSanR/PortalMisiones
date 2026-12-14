@@ -24,6 +24,8 @@ paths:
 - Asincronía: `firstValueFrom` + `async/await`; `fakeAsync` + `tick` para `debounceTime` y timers.
 - Datos de prueba mínimos y con nombre (`const LOCAL: EtiquetaVM = …`).
 - Al arreglar un bug: primero el spec que lo reproduce.
+- Una fecha del backend sin zona se prueba contra el instante esperado (`instanteDelServidor`), no contra la hora de la máquina.
+- Un flujo nuevo contra la API real suma además su caso en `e2e/tramos/` (`e2e-staging.md`): el spec no prueba el contrato.
 
 ## No hagas
 - Specs que solo comprueban `toBeTruthy()` del componente, o que repiten la implementación (espiar un método privado y

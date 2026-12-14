@@ -1,0 +1,63 @@
+<app-dashboard-panel [icon]="panel.icon" [title]="panel.titulo" [deEjemplo]="fuenteSimulada">
+  <div #cuerpo class="analitica-panel" role="group" tabindex="-1" [attr.aria-label]="panel.titulo">
+    @if (estado$ | async; as estado) {
+      @switch (estado.tipo) {
+        @case ('cargando') {
+          <app-loading [loading]="true" variant="skeleton" [rows]="3" [message]="'Cargando ' + panel.titulo + '…'"></app-loading>
+        }
+
+        @case ('error') {
+          <div class="state-panel" role="alert">
+            <span class="state-panel__icon state-panel__icon--error" aria-hidden="true"><i class="ph ph-cloud-slash"></i></span>
+            <p class="state-panel__title">No pudimos cargar este panel</p>
+            <p class="state-panel__text">Revisá tu conexión e intentá de nuevo. Si sigue, avisá a Soporte.</p>
+            <button type="button" mat-stroked-button color="primary" class="state-panel__cta"
+                [attr.aria-label]="'Reintentar: ' + panel.titulo" (click)="reintentar()">
+              <i class="ph ph-arrow-clockwise" aria-hidden="true"></i>Reintentar
+            </button>
+          </div>
+        }
+
+        @case ('ok') {
+          @if (estado.valor; as metrica) {
+            <p class="analitica-panel__periodo">
+              @if (fuenteSimulada) {
+                Números de ejemplo: no salen del portal ni corresponden a ningún período u organismo real.
+              } @else {
+              Desde el {{ metrica.desde | date:"dd/MM/yyyy 'a las' HH:mm" }} hasta ahora · {{ metrica.organismo ?? 'Todos los organismos' }}
+              }
+            </p>
+            <p class="analitica-panel__explicacion">{{ panel.explicacion(metrica.organismo) }}</p>
+
+            @if (metrica.filas.length) {
+              <ol class="analitica-panel__filas">
+                @for (fila of metrica.filas; track fila.id) {
+                  <li class="analitica-panel__fila">
+                    <div class="analitica-panel__dato">
+                      <span class="analitica-panel__titulo">{{ fila.titulo }}</span>
+                      <strong class="analitica-panel__valor">{{ fila.valor }}</strong>
+                    </div>
+                    @if (fila.detalle) {
+                      <span class="analitica-panel__detalle">{{ fila.detalle }}</span>
+                    }
+                    <span class="analitica-panel__barra" aria-hidden="true">
+                      <span class="analitica-panel__relleno" [style.width.%]="fila.barra"></span>
+                    </span>
+                  </li>
+                }
+              </ol>
+            } @else {
+              @if (panel.vacio(metrica.organismo); as vacio) {
+                <div class="state-panel">
+                  <span class="state-panel__icon" aria-hidden="true"><i class="ph ph-{{ panel.icon }}"></i></span>
+                  <p class="state-panel__title">{{ vacio.titulo }}</p>
+                  <p class="state-panel__text">{{ vacio.texto }}</p>
+                </div>
+              }
+            }
+          }
+        }
+      }
+    }
+  </div>
+</app-dashboard-panel>

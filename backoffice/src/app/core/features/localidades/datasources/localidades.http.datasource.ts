@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { environment } from '@env/environment';
+import { sinDialogoGlobal } from '@core/interceptors/http-error.interceptor';
 import { ResponseDTO } from '@core/models/api-response.model';
 import { LocalidadesDataSource } from './localidades.datasource';
 import { DepartmentResponseDTO, LocationResponseDTO } from '../models/localidad.dto';
@@ -24,9 +25,9 @@ export class LocalidadesHttpDataSource extends LocalidadesDataSource {
       .pipe(map((res) => res.data.map(toDepartamentoVM)));
   }
 
-  getLocalidades(): Observable<LocalidadVM[]> {
+  getLocalidades(opciones?: { avisaLaPantalla: boolean }): Observable<LocalidadVM[]> {
     return this.http
-      .get<ResponseDTO<LocationResponseDTO[]>>(this.locationUrl)
+      .get<ResponseDTO<LocationResponseDTO[]>>(this.locationUrl, opciones?.avisaLaPantalla ? sinDialogoGlobal() : {})
       .pipe(map((res) => res.data.map(toLocalidadVM)));
   }
 }

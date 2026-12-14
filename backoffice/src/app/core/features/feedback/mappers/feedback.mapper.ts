@@ -1,32 +1,25 @@
-import { FeedbackDTO, FeedbackPaginaDTO, FeedbackStatsDTO } from '../models/feedback.dto';
-import { FeedbackPageVM, FeedbackStatsVM, FeedbackVM } from '../models/feedback.vm';
+import { instanteDelServidor } from '@core/utils/hora-del-servidor.utils';
+import { ProcedureFeedbackQueryDTO, ProcedureFeedbackResponseDTO } from '../models/feedback.dto';
+import { FiltrosDeOpiniones, Opinion } from '../models/feedback.vm';
 
-/**
- * Mapea los DTO de feedback al VM. Cuando el backend exponga el endpoint, se ajusta el DTO y
- * este mapper sin tocar facade/componentes.
- */
-export function toFeedbackVM(f: FeedbackDTO): FeedbackVM {
+export function toOpinion(dto: ProcedureFeedbackResponseDTO): Opinion {
   return {
-    id: f.id,
-    tramiteId: f.tramiteId,
-    tramiteTitulo: f.tramiteTitulo ?? '',
-    organismoNombre: f.organismoNombre ?? '',
-    esUtil: f.esUtil,
-    comentario: f.comentario,
-    fechaFeedback: f.fechaFeedback,
+    id: dto.id,
+    fichaId: dto.otlId,
+    organismoId: dto.organismId,
+    esUtil: dto.useful,
+    // El alta pública acepta un comentario de solo espacios: es lo mismo que no haber dejado ninguno.
+    comentario: dto.comment?.trim() || null,
+    estado: dto.moderationStatus,
+    recibida: instanteDelServidor(dto.submittedAt),
+    revisada: instanteDelServidor(dto.reviewedAt),
   };
 }
 
-export function toFeedbackPageVM(res: FeedbackPaginaDTO): FeedbackPageVM {
-  return { items: res.data.map(toFeedbackVM), total: res.total };
-}
-
-export function toFeedbackStatsVM(s: FeedbackStatsDTO): FeedbackStatsVM {
+export function toFeedbackQuery({ estado, organismoId, fichaId }: FiltrosDeOpiniones): ProcedureFeedbackQueryDTO {
   return {
-    total: s.total,
-    totalUtil: s.totalUtil,
-    totalNoUtil: s.totalNoUtil,
-    totalConComentario: s.totalConComentario,
-    porcentajeUtil: s.porcentajeUtil,
+    status: estado,
+    ...(organismoId && { organismId: organismoId }),
+    ...(fichaId && { otlId: fichaId }),
   };
 }

@@ -1,8 +1,8 @@
 import { ActivityItemVM, DashboardHomeVM, OrgBarVM } from '@features/dashboard';
 
 /**
- * Copy y derivaciones de VISTA del Home. Todo es dato de ejemplo (el Home entero lo es, ver las pills
- * "Datos de ejemplo"); vive acá y no en el template. Cuando el facade exponga estos campos reales
+ * Copy y derivaciones de VISTA del Home. Todo es dato de ejemplo (los paneles con datos reales son
+ * `components/analitica-panel`); vive acá y no en el template. Cuando el facade exponga estos campos reales
  * (tendencia, totales de organismos, tipo de evento) se reemplazan sin tocar el HTML.
  */
 export const HOME_COPY = {

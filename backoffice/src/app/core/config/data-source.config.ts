@@ -32,6 +32,8 @@ export type FeatureKey =
   // Servicio externo (Nominatim de OpenStreetMap), no el backend: ubicar una dirección en el mapa.
   | 'geocodificacion'
   | 'dashboard'
+  // Métricas del portal con endpoint (`/api/analytics`); el resto del Inicio es `dashboard`.
+  | 'analitica'
   | 'auditoria'
   | 'feedback';
 

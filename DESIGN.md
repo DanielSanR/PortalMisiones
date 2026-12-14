@@ -86,14 +86,15 @@ Tema **solo claro**. Contrastes calculados sobre blanco salvo indicación.
 Destructivo (botones): `color="warn"` de Material (`#D32F2F`, = `--theme-error`) / hover `--theme-warn-dark` `#B71C1C`.
 
 ### 3.5 Estados de publicación (fichas)
-Tokens `--theme-estado-{borrador|revision|publicado|despublicado}-{bg|text|border|icon}`; todos los `-text` ≥ 4.5:1
+Tokens `--theme-estado-{borrador|revision|rechazado|publicado|despublicado}-{bg|text|border|icon}`; todos los `-text` ≥ 4.5:1
 sobre su `-bg`. Se pintan con `<app-estado-badge [estado]="…">` (recibe el `PublicationStatus` del backend; la
-etiqueta sale de `EstadoBadgePipe`). No recrear el badge a mano.
+etiqueta sale de `EstadoBadgePipe`; un estado desconocido sale neutro y legible). No recrear el badge a mano.
 
 | Estado | bg | text | icon |
 |---|---|---|---|
 | Borrador | `#FFF3E0` | `#BF360C` | `#E65100` |
 | En revisión | `#E8F1FA` | `#1A4779` | `#2F6EB1` |
+| Rechazado | `#F3E5F5` | `#6A1B9A` (7.75:1) | `#8E24AA` |
 | Publicado | `#F0FDF4` | `#166534` | `#16A34A` |
 | Despublicado | `#FFEBEE` | `#B71C1C` | `#C62828` |
 

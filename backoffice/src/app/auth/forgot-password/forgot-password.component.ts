@@ -9,6 +9,7 @@ import { firstValueFrom } from 'rxjs';
 import { CuentaFacade } from '@features/cuenta';
 import { AuthShellComponent } from '../shared/auth-shell/auth-shell.component';
 import { textoDeErrorHttp } from '@core/utils/http-error-text.utils';
+import { textoLimiteDeIntentos } from '@core/utils/limite-intentos.utils';
 
 @Component({
   selector: 'app-forgot-password',
@@ -67,7 +68,7 @@ export class ForgotPasswordComponent {
         'Si el correo existe en nuestro sistema, te enviamos las instrucciones para restablecer tu contraseña.';
       this.form.reset();
     } catch (err: unknown) {
-      this.errorMessage = textoDeErrorHttp(
+      this.errorMessage = textoLimiteDeIntentos(err) ?? textoDeErrorHttp(
         err,
         'No pudimos enviar las instrucciones. Intentá de nuevo en unos minutos; si sigue, avisá a Soporte.',
         { contexto: 'accion', solo: ['sin-conexion', 'servidor'] },

@@ -26,23 +26,21 @@ export const environment = {
   // En prod, lo aún no expuesto por backend permanece mockeado hasta que exista el endpoint.
   // `apiBaseUrl` apunta al host de staging. Toda la cadena de trámites (etiquetas, plantillas, adopciones, fichas
   // por localidad y puntos de atención) va en real.
-  // Requiere backend >= `586b670` (en staging desde el 2026-11-19; G-1: el response de la ficha trae su contenido
-  // completo). Verificado en el esquema de `/api-docs`; los flujos contra ese host todavía no se ejecutaron.
+  // Requiere backend >= `cd1c702`: el historial, el rechazo, el rol de los usuarios y `MODERATE_FEEDBACK` no existen antes.
+  // NO desplegar contra uno anterior: ahí deshabilitar un trámite no despublica sus fichas y, al rehabilitarlo, vuelven
+  // solas al portal. Confirmar la versión del backend en cada deploy.
   // Fichas y puntos quedan en real por decisión del dueño del producto (no volver a mock).
-  // Si igual se lo corre contra un backend anterior, no rompe datos pero queda limitado: las fichas llegan sin
-  // contenido, no se pueden editar y la UI lo avisa (compatibilidad temporal, ver `FichaLocal.sinContenido`).
-  // Revisar en cada deploy.
   // ⚠️ Los MockDataSource de los features que acá van por HTTP se EXCLUYEN del build (angular.json →
   // production → fileReplacements → core/mocks/excluded-mock.datasource.ts). Si pasás un feature a 'mock',
   // quitá su reemplazo; si pasás uno a real, agregalo. `npm run check:prod-mocks` (prebuild) lo valida.
   featureOverrides: {
     // Usuarios: real (GET/POST /api/user y acciones de cuenta, BO-22). No se ofrecen la edición (sin endpoint)
-    // ni el borrado definitivo (G-13); `GET /api/user` lista por alcance, pero sin rol, organismo ni nombre (G-13).
+    // ni el borrado definitivo (G-13); `GET /api/user` lista por alcance, con el rol pero sin organismo ni nombre (G-13).
     usuarios: 'local',
     // Trámites (PLAN_TRAMITES_API.md §5): cada recurso se activa en su fase.
     // plantillas: /api/procedure-template real → hereda default real.
     // adopciones: /api/organism-procedure real → hereda default real.
-    // fichas-locales: /api/organism-procedure-location real (G-1 resuelto en el backend >= 586b670) → hereda default real.
+    // fichas-locales: /api/organism-procedure-location real → hereda default real.
     // puntos-atencion: /api/attention-point real (misma fuente que fichas) → hereda default real.
     // etiquetas: /api/tag real → hereda default real.
     // organismos: /api/organism real (SUPERADMIN) → hereda default real.
@@ -54,7 +52,20 @@ export const environment = {
     // localidades: endpoints públicos reales (/api/department, /api/location) → hereda default real.
     // geocodificacion: Nominatim de OpenStreetMap (externo, `environment.mapa.geocodificacion`) → hereda default real.
     dashboard: 'mock',
+    // Analítica (consultas, búsquedas y opiniones del Inicio): `GET /api/analytics/*` existe (backend >= `cd1c702`) pero en
+    // Postgres responde 500 siempre. Pasa a real cuando el backend desplegado incluya el arreglo de
+    // `e2e/backend-local/consultas-postgres.patch`. Antes de cambiarlo, confirmar que además registre las visitas en
+    // `metric_events` (hoy «Trámites más consultados» vuelve siempre vacío) y que acote por organismo a ADMIN_ORGANIZATION.
+    // Al cambiarlo, excluir el mock del build (`angular.json` y `core/mocks/excluded-mock.datasource.ts`) y sacarlo de
+    // `MOCKS_PERMITIDOS` (`scripts/check-bundle.mjs`).
+    analitica: 'mock',
+    // Auditoría: el endpoint existe (`GET /api/audit`, backend >= `cd1c702`) pero en Postgres responde 500 siempre. Pasa
+    // a real cuando el backend desplegado incluya el arreglo de `e2e/backend-local/consultas-postgres.patch`. Al
+    // cambiarlo: confirmar que su contenedor corre en UTC (`core/utils/hora-del-servidor.utils.ts`), excluir el mock
+    // del build (`angular.json` y `core/mocks/excluded-mock.datasource.ts`) y sacarlo de `MOCKS_PERMITIDOS`
+    // (`scripts/check-bundle.mjs`).
     auditoria: 'mock',
-    feedback: 'mock',
+    // feedback: /api/procedure-feedback real, con la misma fuente que fichas-locales → hereda default real. Con un
+    // backend anterior a `cd1c702` queda oculto: no existe el permiso `MODERATE_FEEDBACK`.
   } as Partial<Record<string, 'mock' | 'local' | 'prod'>>,
 };

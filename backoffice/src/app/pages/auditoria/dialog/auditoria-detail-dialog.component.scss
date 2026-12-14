@@ -3,13 +3,13 @@
 // cuerpo con scroll y el diff antes / después, sobre tokens de error / success.
 // ==========================================================================
 
-// El contenido de Material trae padding y margen propios: la cáscara ya los pone.
-.auditoria-detalle.mat-mdc-dialog-content {
-  margin: 0;
+// El contenido de Material trae padding y margen propios: se reemplazan por la separación con el encabezado.
+.auditdet.mat-mdc-dialog-content {
+  margin: var(--theme-space-md) 0 0;
   padding: 0;
 }
 
-.auditoria-diff {
+.auditdet-diff {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--theme-space-md);
@@ -76,4 +76,16 @@
     color: var(--diff-fg);
     overflow-wrap: anywhere;
   }
+}
+
+// Nota sobre qué datos se listan: va pegada al diff.
+.auditdet-nota {
+  margin: 0;
+  font-size: var(--theme-font-size-sm);
+  color: var(--theme-text-secondary);
+}
+
+// Los ids son cadenas largas sin espacios: cortan donde haga falta.
+.auditdet-id {
+  overflow-wrap: anywhere;
 }

@@ -647,6 +647,7 @@ export function describeLista<T extends { id: string }>(caso: CasoDeLista<T>): v
         expect(fuente.bajas).toEqual([]);
         expect(po.mensajesDeAviso()).toEqual([]);
         expect(po.filas().length).toBe(tamano);
+        expect(document.activeElement).withContext('foco de vuelta en el menú de la fila').toBe(po.disparadorDelMenu(1));
         flush();
       }));
 
@@ -666,6 +667,7 @@ export function describeLista<T extends { id: string }>(caso: CasoDeLista<T>): v
         flush();
         expect(po.mensajesDeAviso()).toEqual([]);
         expect(po.filas().length).toBe(tamano);
+        expect(document.activeElement).withContext('foco de vuelta en el menú de la fila').toBe(po.disparadorDelMenu(1));
         flush();
       }));
     }

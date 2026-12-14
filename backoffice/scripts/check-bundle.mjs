@@ -51,7 +51,7 @@ const PROHIBIDO_EN_INICIAL = [
 
 /** Mocks que viajan a prod A PROPÓSITO (features sin backend). Borrar la entrada al pasar el feature a real. */
 const MOCKS_PERMITIDOS = [
-  /core\/features\/(dashboard|auditoria|feedback)\/datasources\/[^/]+\.(mock\.datasource|mock-data)\.ts$/,
+  /core\/features\/(dashboard|analitica|auditoria)\/datasources\/[^/]+\.(mock\.datasource|mock-data)\.ts$/,
   /core\/mocks\/(mock-api\.interceptor|mock-data)\.ts$/, // legado /api/usuarios: quitar cuando se retire el interceptor
 ];
 const ES_MOCK = /(\.mock\.datasource|[.-]mock-data|\/mocks\/mock-[\w-]+)\.ts$/;

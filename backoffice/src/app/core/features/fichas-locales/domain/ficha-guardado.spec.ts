@@ -13,32 +13,25 @@ describe('fichasOcupadas', () => {
     ficha('f-3', { adopcionId: 'ad-2', localidadId: 'loc-3', slug: 'Otro Trámite' }),
   ];
 
-  it('en alta cuentan todas: localidades de la adopción y slugs de todo el alcance, canonicalizados', () => {
-    expect(fichasOcupadas(TODAS, null, 'ad-1')).toEqual({
-      localidadIds: ['loc-1', 'loc-2'],
-      localidadIdsDesactivadas: ['loc-2'],
-      slugs: ['slug-f-1', 'slug-f-2', 'otro-tramite'],
-    });
+  it('en alta cuentan solo las activas: localidades de la adopción y slugs de todo el alcance, canonicalizados', () => {
+    expect(fichasOcupadas(TODAS, null, 'ad-1')).toEqual({ localidadIds: ['loc-1'], slugs: ['slug-f-1', 'otro-tramite'] });
   });
 
   it('en edición la propia ficha no cuenta', () => {
     const ocupadas = fichasOcupadas(TODAS, 'f-1', 'ad-1');
-    expect(ocupadas.localidadIds).toEqual(['loc-2']);
-    expect(ocupadas.slugs).toEqual(['slug-f-2', 'otro-tramite']);
+    expect(ocupadas.localidadIds).toEqual([]);
+    expect(ocupadas.slugs).toEqual(['otro-tramite']);
   });
 
-  it('una localidad con una ficha activa y otra desactivada no figura como desactivada', () => {
+  it('al editar una desactivada cuenta la activa que ocupó su localidad', () => {
     const todas = [ficha('f-1', { activa: false }), ficha('f-2', { activa: true })];
-    const ocupadas = fichasOcupadas(todas, null, 'ad-1');
-    expect(ocupadas.localidadIds).toEqual(['loc-1']);
-    expect(ocupadas.localidadIdsDesactivadas).toEqual([]);
+    expect(fichasOcupadas(todas, 'f-1', 'ad-1')).toEqual({ localidadIds: ['loc-1'], slugs: ['slug-f-2'] });
   });
 
   it('sin adopción no hay localidades ocupadas, pero los slugs se validan igual', () => {
     const ocupadas = fichasOcupadas(TODAS, null, null);
     expect(ocupadas.localidadIds).toEqual([]);
-    expect(ocupadas.localidadIdsDesactivadas).toEqual([]);
-    expect(ocupadas.slugs.length).toBe(3);
+    expect(ocupadas.slugs.length).toBe(2);
   });
 });
 
@@ -93,13 +86,13 @@ describe('quedoPublicadaEInactiva', () => {
 });
 
 describe('trasDesactivar', () => {
-  it('una publicada queda inactiva y despublicada', () => {
-    expect(trasDesactivar(ficha('f-1', { estado: 'PUBLICADO' }))).toEqual(ficha('f-1', { estado: 'DESPUBLICADO', activa: false }));
+  it('una publicada queda inactiva, despublicada y con una versión más (el `DELETE` también versiona)', () => {
+    expect(trasDesactivar(ficha('f-1', { estado: 'PUBLICADO' }))).toEqual(ficha('f-1', { estado: 'DESPUBLICADO', activa: false, version: 2 }));
   });
 
   it('cualquier otro estado se conserva; solo pasa a inactiva', () => {
-    expect(trasDesactivar(ficha('f-1', { estado: 'EN_REVISION' }))).toEqual(ficha('f-1', { estado: 'EN_REVISION', activa: false }));
-    expect(trasDesactivar(ficha('f-1', { estado: 'BORRADOR' }))).toEqual(ficha('f-1', { estado: 'BORRADOR', activa: false }));
+    expect(trasDesactivar(ficha('f-1', { estado: 'EN_REVISION' }))).toEqual(ficha('f-1', { estado: 'EN_REVISION', activa: false, version: 2 }));
+    expect(trasDesactivar(ficha('f-1', { estado: 'BORRADOR' }))).toEqual(ficha('f-1', { estado: 'BORRADOR', activa: false, version: 2 }));
   });
 
   it('no modifica la ficha recibida', () => {

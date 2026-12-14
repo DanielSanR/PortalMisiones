@@ -37,7 +37,7 @@ const ICON_ALLOWLIST = {
   // pages/feedback/list/feedback-list.component.html: `ph-{{ row.esUtil ? 'thumbs-up' : 'thumbs-down' }}`.
   'thumbs-up': 'feedback (voto útil)',
   'thumbs-down': 'feedback (voto no útil)',
-  // pages/auditoria/components/accion-label/accion-label.pipe.ts: fallback de ACCION_ICONS (`|| 'info'`).
+  // pages/auditoria/components/accion-label/accion-label.pipe.ts: fallback de ICONOS (`?? 'info'`).
   info: 'auditoria accionLabel (fallback)',
   // shared/layouts/admin-layout: FALLBACK_SECTION_ICON + `item.icon` de NAV_ITEMS (role-mapping.constants).
   'file-text': 'admin-layout (ícono de sección por defecto)',

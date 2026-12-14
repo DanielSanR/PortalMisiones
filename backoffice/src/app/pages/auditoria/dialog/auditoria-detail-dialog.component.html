@@ -1,59 +1,70 @@
+@if (vista$ | async; as vista) {
 <div class="form-dialog">
   <div class="form-dialog__header">
     <div class="form-dialog__icono" aria-hidden="true">
-      <i class="ph ph-{{ data.accion | accionLabel:'icon' }}"></i>
+      <i class="ph ph-{{ evento.accion | accionLabel:'icon' }}"></i>
     </div>
     <div class="form-dialog__encabezado">
-      <h2 class="form-dialog__titulo" mat-dialog-title>Detalle de {{ data.accion | accionLabel | lowercase }}</h2>
-      <p class="form-dialog__subtitulo">Qué cambió en el trámite y quién lo hizo.</p>
+      <h2 class="form-dialog__titulo" mat-dialog-title>Detalle de {{ evento.accion | accionLabel | lowercase }}</h2>
+      <p class="form-dialog__subtitulo">{{ tipo }}{{ vista.registro ? ' · ' + vista.registro : '' }}</p>
     </div>
   </div>
 
-  <mat-dialog-content class="auditoria-detalle">
+  <mat-dialog-content class="auditdet">
     <div class="form-dialog__campos">
       <dl class="detail-fields detail-fields--grid">
         <div class="detail-field">
-          <dt class="detail-field__label">Trámite</dt>
-          <dd class="detail-field__value">{{ data.tramiteTitulo }}</dd>
-        </div>
-        <div class="detail-field">
           <dt class="detail-field__label">Usuario</dt>
-          <dd class="detail-field__value">{{ data.usuarioNombre }}</dd>
+          <dd class="detail-field__value">{{ vista.actor }}</dd>
         </div>
         <div class="detail-field">
-          <dt class="detail-field__label">Fecha</dt>
-          <dd class="detail-field__value">{{ data.fechaAccion | date:'dd/MM/yyyy HH:mm' }}</dd>
+          <dt class="detail-field__label">Fecha y hora</dt>
+          <dd class="detail-field__value">{{ (evento.fecha | date:'dd/MM/yyyy HH:mm:ss') ?? 'Sin fecha' }}</dd>
         </div>
+        <!-- Los ids identifican el registro y al usuario aunque el nombre falte o haya cambiado. -->
+        <div class="detail-field">
+          <dt class="detail-field__label">ID del registro</dt>
+          <dd class="detail-field__value"><span class="auditdet-id">{{ evento.entidadId }}</span></dd>
+        </div>
+        @if (evento.actorId) {
+          <div class="detail-field">
+            <dt class="detail-field__label">ID del usuario</dt>
+            <dd class="detail-field__value"><span class="auditdet-id">{{ evento.actorId }}</span></dd>
+          </div>
+        }
       </dl>
 
-      @if (antes.length || despues.length) {
-        <div class="auditoria-diff">
-          @if (antes.length) {
-            <section class="auditoria-diff__panel auditoria-diff__panel--antes" aria-labelledby="auditoria-antes">
-              <h3 class="auditoria-diff__titulo" id="auditoria-antes">
-                <i class="ph ph-minus-circle" aria-hidden="true"></i> Antes
+      @if (vista.cambios.antes.length || vista.cambios.despues.length) {
+        @if (vista.cambios.tipo === 'comparado') {
+          <p class="auditdet-nota">Se muestran solo los datos que cambiaron.</p>
+        }
+        <div class="auditdet-diff">
+          @if (vista.cambios.antes.length) {
+            <section class="auditdet-diff__panel auditdet-diff__panel--antes" aria-labelledby="auditdet-antes">
+              <h3 class="auditdet-diff__titulo" id="auditdet-antes">
+                <i class="ph ph-minus-circle" aria-hidden="true"></i> {{ vista.tituloAntes }}
               </h3>
-              <dl class="auditoria-diff__lista">
-                @for (campo of antes; track campo.clave) {
-                  <div class="auditoria-diff__fila">
-                    <dt class="auditoria-diff__campo">{{ campo.etiqueta }}</dt>
-                    <dd class="auditoria-diff__valor">{{ campo.valor }}</dd>
+              <dl class="auditdet-diff__lista">
+                @for (campo of vista.cambios.antes; track campo.clave) {
+                  <div class="auditdet-diff__fila">
+                    <dt class="auditdet-diff__campo">{{ campo.etiqueta }}</dt>
+                    <dd class="auditdet-diff__valor">{{ campo.valor }}</dd>
                   </div>
                 }
               </dl>
             </section>
           }
 
-          @if (despues.length) {
-            <section class="auditoria-diff__panel auditoria-diff__panel--despues" aria-labelledby="auditoria-despues">
-              <h3 class="auditoria-diff__titulo" id="auditoria-despues">
-                <i class="ph ph-plus-circle" aria-hidden="true"></i> Después
+          @if (vista.cambios.despues.length) {
+            <section class="auditdet-diff__panel auditdet-diff__panel--despues" aria-labelledby="auditdet-despues">
+              <h3 class="auditdet-diff__titulo" id="auditdet-despues">
+                <i class="ph ph-plus-circle" aria-hidden="true"></i> {{ vista.tituloDespues }}
               </h3>
-              <dl class="auditoria-diff__lista">
-                @for (campo of despues; track campo.clave) {
-                  <div class="auditoria-diff__fila">
-                    <dt class="auditoria-diff__campo">{{ campo.etiqueta }}</dt>
-                    <dd class="auditoria-diff__valor">{{ campo.valor }}</dd>
+              <dl class="auditdet-diff__lista">
+                @for (campo of vista.cambios.despues; track campo.clave) {
+                  <div class="auditdet-diff__fila">
+                    <dt class="auditdet-diff__campo">{{ campo.etiqueta }}</dt>
+                    <dd class="auditdet-diff__valor">{{ campo.valor }}</dd>
                   </div>
                 }
               </dl>
@@ -73,3 +84,4 @@
     <button type="button" mat-stroked-button color="primary" (click)="dialogRef.close()">Cerrar</button>
   </mat-dialog-actions>
 </div>
+}

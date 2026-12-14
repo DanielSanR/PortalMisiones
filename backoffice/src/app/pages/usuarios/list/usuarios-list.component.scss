@@ -1,10 +1,17 @@
 // ==========================================================================
 // Listado de Usuarios. La celda avatar + nombre + meta y el dato ausente son clases globales
 // (`.cell-person`, `.cell-name`, `.cell-avatar`, `.cell-muted` en `shared-styles/_components.scss`);
-// acá solo queda la columna de rol.
+// acá solo quedan la columna y el filtro de rol.
 // ==========================================================================
 
 @use 'shared-styles/mixins' as *;
+
+// Select de la fila A, con fondo de card para que se lea sobre el well.
+.usuarios-list__filtro {
+  @include list-filter-field;
+  min-width: 150px;
+  flex: 0 1 220px;
+}
 
 .usuarios-list__rol {
   display: block;

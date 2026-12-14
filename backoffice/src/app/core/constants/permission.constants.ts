@@ -90,6 +90,8 @@ export const PERMISSIONS = {
   READ_STORAGE: 'READ_STORAGE',
   // Analítica
   VIEW_ANALYTICS: 'VIEW_ANALYTICS',
+  // Feedback ciudadano (además exige rol SUPERADMIN o ADMIN_BACKOFFICE: `MODERAR_FEEDBACK_ACCESS`)
+  MODERATE_FEEDBACK: 'MODERATE_FEEDBACK',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

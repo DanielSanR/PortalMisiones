@@ -60,4 +60,21 @@ describe('FichasDeAdopcionComponent', () => {
     expect(el().querySelector('[data-aviso="sin-contenido"]')!.textContent).toContain('El servidor todavía no dice a qué trámite del organismo pertenece cada ficha');
     expect(el().textContent).not.toContain('Todavía no se ofrece en ninguna localidad');
   });
+
+  it('informa cuántas publicadas tiene y vuelve a leer cuando el padre guarda la adopción', async () => {
+    await crear({ fichas: [FICHA], motivoNoVigente: null, sinContenido: false });
+    const getDeAdopcion = spyOn(TestBed.inject(FichasLocalesFacade), 'getDeAdopcion').and.returnValue(of({
+      fichas: [FICHA, { ...FICHA, id: 'f-2', estado: 'PUBLICADO' }, { ...FICHA, id: 'f-3', estado: 'PUBLICADO' }],
+      motivoNoVigente: null, sinContenido: false,
+    }));
+    const publicadas: (number | null)[] = [];
+    fixture.componentInstance.publicadas.subscribe((n) => publicadas.push(n));
+
+    fixture.componentRef.setInput('revision', { guardada: 1 });
+    fixture.detectChanges();
+
+    expect(getDeAdopcion).toHaveBeenCalledOnceWith('a-1');
+    expect(publicadas).toEqual([null, 2]);
+    expect(el().querySelectorAll('.fichasadop-item').length).toBe(3);
+  });
 });

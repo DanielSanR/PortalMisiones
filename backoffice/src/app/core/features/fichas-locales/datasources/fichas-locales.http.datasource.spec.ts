@@ -150,6 +150,30 @@ describe('FichasLocalesHttpDataSource', () => {
     expect((await publicada).estado).toBe('PUBLICADO');
   });
 
+  it('rechazar es POST /{id}/reject con el motivo en `reason`, sin el diálogo global de error', async () => {
+    const rechazada = firstValueFrom(ds.rechazar('fl-1', 'Faltan los costos.'));
+    const req = http.expectOne(`${API}/fl-1/reject`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ reason: 'Faltan los costos.' });
+    expect(req.request.context.get(SKIP_ERROR_INTERCEPTOR)).toBeTrue();
+    req.flush(respuesta({ ...DTO, publicationStatus: 'RECHAZADO', rejectionReason: 'Faltan los costos.' }));
+    expect((await rechazada).estado).toBe('RECHAZADO');
+    expect((await rechazada).motivoRechazo).toBe('Faltan los costos.');
+  });
+
+  it('getVersiones lee GET /{id}/versions, sin el diálogo global; data nula es una lista vacía', async () => {
+    const versiones = firstValueFrom(ds.getVersiones('fl-1'));
+    const req = http.expectOne(`${API}/fl-1/versions`);
+    expect(req.request.method).toBe('GET');
+    expect(req.request.context.get(SKIP_ERROR_INTERCEPTOR)).toBeTrue();
+    req.flush(respuesta([{ id: 'v-1', versionNumber: 1, publicationStatus: 'BORRADOR', active: true, createdAt: '2026-12-14T10:30:00' }]));
+    expect((await versiones).map((v) => [v.numero, v.estado])).toEqual([[1, 'BORRADOR']]);
+
+    const vacia = firstValueFrom(ds.getVersiones('fl-1'));
+    http.expectOne(`${API}/fl-1/versions`).flush(respuesta(null));
+    expect(await vacia).toEqual([]);
+  });
+
   it('desactivar es DELETE', async () => {
     const hecho = firstValueFrom(ds.desactivar('fl-1'));
     const req = http.expectOne(`${API}/fl-1`);

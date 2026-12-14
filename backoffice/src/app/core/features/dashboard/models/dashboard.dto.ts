@@ -12,8 +12,6 @@ export interface PipelineSegmentDTO { label: string; value: number; color: Dashb
 export interface MineItemDTO { label: string; value: number; color: DashboardColorDTO; }
 export interface OrgBarDTO { organismo: string; publicadosPercent: number; otrosPercent: number; total: number; }
 export interface SearchItemDTO { termino: string; cantidad: number; }
-export interface TopTramiteDTO { titulo: string; consultas: number; }
-export interface FeedbackItemDTO { sentimiento: 'positivo' | 'neutral' | 'negativo'; texto: string; meta: string; }
 export interface ActivityItemDTO { actor: string; accion: string; objeto: string; fecha: string; }
 
 export interface DashboardHomeDTO {
@@ -26,7 +24,5 @@ export interface DashboardHomeDTO {
   visitsDaily: number[];
   orgBars: OrgBarDTO[];
   searchesWithoutResults: SearchItemDTO[];
-  topTramites: TopTramiteDTO[];
-  feedbackItems: FeedbackItemDTO[];
   activityItems: ActivityItemDTO[];
 }

@@ -1,7 +1,7 @@
 import { AbstractControl, FormControl, FormGroup, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { FieldConfig } from '@core/models/field.interface';
 import {
-  FichaFormData, FichaLocalFormValue, FichaLocalVM, MAX_SLUG, errorDeLocalidad, errorDeUrl, reactivacionDuplicada,
+  FichaFormData, FichaLocalFormValue, FichaLocalVM, MAX_SLUG, errorDeUrl, localidadOcupada, reactivacionDuplicada,
   slugRepetido, slugSinContenido,
 } from '@features/fichas-locales';
 
@@ -28,8 +28,7 @@ export const CAMPOS: Record<CampoConResumen, FieldConfig> = {
     validations: {
       mensajes: {
         required: 'Elegí una localidad',
-        localidadOcupada: 'Esa localidad ya tiene una ficha de este trámite',
-        localidadDesactivada: 'Esa localidad ya tiene una ficha desactivada de este trámite: reactivala en vez de crear otra',
+        localidadOcupada: 'Esa localidad ya tiene una ficha activa de este trámite',
       },
     },
   },
@@ -37,7 +36,7 @@ export const CAMPOS: Record<CampoConResumen, FieldConfig> = {
     name: 'slug', label: 'Slug', type: 'text',
     validations: {
       maxLength: MAX_SLUG,
-      mensajes: { required: 'El slug es obligatorio', slugRepetido: 'Ya lo usa otra ficha. Elegí otro.' },
+      mensajes: { required: 'El slug es obligatorio', slugRepetido: 'Ya lo usa otra ficha activa. Elegí otro.' },
     },
   },
   url: {
@@ -72,21 +71,26 @@ const texto = (control: AbstractControl): string => String(control.value ?? '');
 const slugUtilizable: ValidatorFn = (control) => error(slugSinContenido(texto(control)) && 'slugVacio');
 const urlValida: ValidatorFn = (control) => error(errorDeUrl(texto(control)));
 
+/** ¿La ficha se va a guardar activa? Guardarla desactivada no choca con ninguna otra. */
+const quedaActiva = (control: AbstractControl): boolean => control.parent?.get('activa')?.value !== false;
+
 /**
- * Controles del formulario. Los validadores de duplicados leen `contexto()` (lo ocupado por las demás fichas):
- * - localidad, solo en alta (en edición no cambia): ya tiene ficha de esta adopción, activa o desactivada;
- * - slug: lo usa otra ficha;
+ * Controles del formulario. Los validadores de duplicados leen `contexto()` (lo ocupado por las demás fichas activas) y
+ * solo rigen si esta queda activa, así que hay que revalidarlos al cambiar "Ficha activa":
+ * - localidad, solo en alta (en edición no cambia): ya tiene una ficha activa de esta adopción;
+ * - slug: lo usa otra ficha activa;
  * - activa, solo en edición: reactivarla dejaría dos fichas activas en la localidad.
  */
 export function controlesDeFicha(contexto: () => ContextoDeValidacion) {
   const ocupadas = () => contexto().datos?.ocupadas;
   const localidadLibre: ValidatorFn = (control) => {
     const libres = ocupadas();
-    return contexto().isEdit || !libres ? null : error(errorDeLocalidad(texto(control), libres));
+    if (contexto().isEdit || !libres || !quedaActiva(control)) return null;
+    return error(localidadOcupada(texto(control), libres) && 'localidadOcupada');
   };
   const slugLibre: ValidatorFn = (control) => {
     const libres = ocupadas();
-    return error(!!libres && slugRepetido(texto(control), libres) && 'slugRepetido');
+    return error(!!libres && quedaActiva(control) && slugRepetido(texto(control), libres) && 'slugRepetido');
   };
   const reactivable: ValidatorFn = (control) => {
     const { isEdit, datos } = contexto();

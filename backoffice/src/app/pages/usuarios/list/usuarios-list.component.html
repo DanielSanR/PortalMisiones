@@ -12,8 +12,21 @@
     <app-list-search [atajoFoco]="true"
       [control]="lista.searchCtrl"
       placeholder="Buscar por nombre, email o rol…"
-      ariaLabel="Buscar usuarios por nombre, email, rol u organismo">
+      ariaLabel="Buscar usuarios por nombre, email o rol">
     </app-list-search>
+
+    @if (roles$ | async; as roles) {
+      @if (roles.length > 1) {
+        <mat-form-field appearance="outline" class="usuarios-list__filtro" subscriptSizing="dynamic">
+          <mat-select [formControl]="rolCtrl" aria-label="Filtrar por rol">
+            <mat-option value="">Todos los roles</mat-option>
+            @for (op of roles; track op.codigo) {
+              <mat-option [value]="op.codigo">{{ op.nombre }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+    }
 
     <div class="list-toolbar__actions">
       <span class="list-toolbar__count" aria-live="polite">{{ vista.total }} usuarios</span>
@@ -25,7 +38,6 @@
 
   <div class="list-toolbar__row list-toolbar__row--chips">
     <app-filter-tabs [tabs]="(filterTabs$ | async) ?? []" [active]="(filtro$ | async)!" (activeChange)="filtro$.next($any($event))"></app-filter-tabs>
-    <button type="button" appListaPendiente="mas-filtros"></button>
   </div>
 </div>
 
@@ -71,9 +83,9 @@
                     <!-- El backend todavía no informa nombre y apellido (G-13): el email sigue abajo y en su columna. -->
                     <span class="cell-name__principal cell-muted">Sin dato</span>
                 }
-                <!-- En mobile las columnas Email y Organismo se ocultan: acá no se pierde el dato. -->
+                <!-- En mobile la columna Email se oculta: acá no se pierde el dato. -->
                 <span class="cell-name__meta">
-                    {{ row.email }}@if (row.organismoNombre) { · {{ row.organismoNombre }} }
+                    {{ row.email }}
                 </span>
             </div>
         </div>
@@ -86,17 +98,10 @@
     <ng-template appTableCell="rol" let-row>
         @if (row.rol) {
             <span class="usuarios-list__rol">{{ row.rol | rolLabel }}</span>
+        } @else if (row.rolPropio) {
+            <span class="usuarios-list__rol">{{ row.rolPropio.nombre }}</span>
         } @else {
-            <!-- El backend todavía no informa el rol en el listado (G-13). -->
             <span class="cell-muted">Sin dato</span>
-        }
-    </ng-template>
-
-    <ng-template appTableCell="organismoNombre" let-row>
-        @if (row.organismoNombre) {
-            <span class="text-secondary">{{ row.organismoNombre }}</span>
-        } @else {
-            <span class="cell-muted">Sin organismo</span>
         }
     </ng-template>
 

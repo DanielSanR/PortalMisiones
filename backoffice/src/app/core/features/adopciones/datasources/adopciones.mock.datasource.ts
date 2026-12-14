@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { Observable, delay, of } from 'rxjs';
 import { API_CODES } from '@core/constants/api-codes.constants';
+import { avisarAdopcionDeshabilitada, tieneFichaPublicadaInactiva } from '@core/mocks/fichas-activas.mock';
 import { errorDeNegocio } from '@core/mocks/mock-errors';
 import { AdopcionesDataSource } from './adopciones.datasource';
 import { OrganismProcedureRequestDTO, OrganismProcedureResponseDTO } from '../models/adopcion.dto';
@@ -57,7 +58,8 @@ function semilla(): OrganismProcedureResponseDTO[] {
 /**
  * Implementación mock en memoria, fiel a `OrganismProcedureService` con alcance global (SA): listado
  * solo de habilitadas, `4073` si no existe, `4012` si el fin no es posterior al inicio, `4080` si se
- * solapa con otra habilitada de la misma plantilla y organismo, PUT total y DELETE lógico. No puede
+ * solapa con otra habilitada de la misma plantilla y organismo, PUT total y DELETE lógico, que despublica las
+ * fichas publicadas (`avisarAdopcionDeshabilitada`) o falla entero con `4077` si alguna está inactiva. No puede
  * validar que la plantilla y el organismo existan y estén activos (no conoce otros datasources).
  */
 @Injectable()
@@ -97,7 +99,14 @@ export class AdopcionesMockDataSource extends AdopcionesDataSource {
 
   deshabilitar(id: string): Observable<void> {
     if (!this.data.some((x) => x.id === id)) return this.noExiste();
+    if (tieneFichaPublicadaInactiva(id)) {
+      return errorDeNegocio(
+        API_CODES.PUBLICATION_TRANSITION_INVALID,
+        'La transición de publicación solicitada no es válida desde el estado actual.',
+      );
+    }
     this.data = this.data.map((x) => (x.id === id ? { ...x, enabled: false } : x));
+    avisarAdopcionDeshabilitada(id);
     return of(void 0).pipe(delay(DELAY));
   }
 

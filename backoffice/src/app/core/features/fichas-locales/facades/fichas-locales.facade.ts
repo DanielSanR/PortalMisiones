@@ -14,7 +14,7 @@ import { LocalidadesRepository } from '@features/localidades';
 import { FichasLocalesRepository } from '../repositories/fichas-locales.repository';
 import {
   FichaAdopcionResumen, FichaBase, FichaFormData, FichaGuardada, FichaLocal, FichaLocalFormValue, FichaLocalVM,
-  FichasDeAdopcion, MotivoNoVigente,
+  FichasDeAdopcion, MotivoNoVigente, VersionDeFicha,
 } from '../models/ficha-local.vm';
 import { DespublicacionFallidaError, FichaCambiadaError, FichaSinContenidoError } from '../domain/ficha-errores';
 import {
@@ -24,7 +24,7 @@ import {
   AdopcionDeFicha, CatalogosDeFichas, LecturaDeCatalogo, LecturasSueltas, adopcionesElegibles, adopcionesSinLeer,
   catalogosDe, esLecturaDefinitiva, nombreDePlantilla, plantillasSinLeer, resolverNombres, resumenDeAdopcion, soloDeLaAdopcion,
 } from '../domain/nombres-de-ficha';
-import { AccionWorkflow, TRANSICIONES_DE_ACCION, accionesDisponibles } from '../domain/workflow';
+import { AccionDirecta, AccionWorkflow, TRANSICIONES_DE_ACCION, accionesDisponibles } from '../domain/workflow';
 import { motivoNoVigente } from '../domain/vigencia-adopcion';
 
 /** Permisos que exige leer cada catálogo de nombres en el backend. Las localidades son públicas. */
@@ -70,7 +70,7 @@ export class FichasLocalesFacade {
   /**
    * Adopciones deshabilitadas y plantillas desactivadas (no vienen en los listados), leídas de a una y recordadas
    * por id hasta que cambie la sesión o sus permisos: recargar el listado no las vuelve a pedir. La lectura de
-   * UNA ficha (`getDetalle`) sí vuelve a pedir su adopción, para que el aviso de vigencia no salga de un dato viejo.
+   * UNA ficha (`getDetalle`) sí vuelve a pedir su adopción (aviso de vigencia al día).
    */
   private readonly sueltas: LecturasSueltas = { adopciones: new Map(), plantillas: new Map() };
   /** Sube con cada invalidación: una lectura suelta que termina tarde no se guarda en la caché de otra sesión. */
@@ -102,10 +102,7 @@ export class FichasLocalesFacade {
       });
   }
 
-  /**
-   * Carga el listado con los nombres resueltos (refrescados) y lo publica en `fichas$`. Vacía el stream al
-   * empezar: el facade es singleton y, si no, mientras carga o si falla se verían filas viejas.
-   */
+  /** Carga el listado (nombres refrescados) en `fichas$`. Lo vacía al empezar: si no, se verían filas viejas. */
   loadFichas(): Observable<FichaLocalVM[]> {
     return defer(() => {
       this._fichas$.next([]);
@@ -118,8 +115,7 @@ export class FichasLocalesFacade {
 
   /**
    * Una ficha (activa o no) con los nombres resueltos, para una PANTALLA (detalle, form de edición): la vigencia de
-   * su adopción (`adopcionNoVigente`) sale de datos recién leídos, no de la caché de la sesión (si no, un cambio en
-   * "Trámites del organismo" no se vería hasta cerrar sesión). Cuesta releer los catálogos y un `GET` de la adopción.
+   * su adopción (`adopcionNoVigente`) sale de datos recién leídos, no de la caché de la sesión.
    */
   getDetalle(id: string): Observable<FichaLocalVM> {
     return this.fichas.getById(id).pipe(switchMap((ficha) => this.aVM(ficha, true)));
@@ -127,10 +123,8 @@ export class FichasLocalesFacade {
 
   /**
    * Fichas (activas e inactivas) de una adopción, para el detalle del trámite del organismo: las filtra la
-   * fuente (`?organismProcedureId=`) y se vuelven a filtrar acá (`soloDeLaAdopcion`, que explica por qué y qué
-   * es `sinContenido`). Además dice si hoy se le pueden agregar fichas (el backend solo lo acepta con la
-   * adopción vigente); si la adopción no se puede leer, eso queda sin decidir (`null`) y la lista se muestra
-   * igual. No toca `fichas$`.
+   * fuente y se vuelven a filtrar acá (`soloDeLaAdopcion` explica por qué). Además dice si hoy se le pueden agregar
+   * fichas (solo con la adopción vigente); si no se la puede leer, queda sin decidir (`null`). No toca `fichas$`.
    */
   getDeAdopcion(adopcionId: string): Observable<FichasDeAdopcion> {
     const motivo$: Observable<MotivoNoVigente | null> = !this.auth.can(LEER_ADOPCIONES) ? of(null)
@@ -147,9 +141,8 @@ export class FichasLocalesFacade {
   /**
    * Todo lo que necesita el form: la ficha (en edición), su adopción (título y `slugBase` para el slug sugerido,
    * P-5), las localidades y lo ya ocupado (`fichasOcupadas`). En alta, que la adopción no exista es un error; en
-   * edición, no poder leerla solo deja los nombres sin resolver. Se pide el listado completo del alcance (sin
-   * `?organismProcedureId=`): los slugs se validan contra TODAS las fichas visibles. La vigencia sale siempre de
-   * una lectura nueva: la de la ficha por `getDetalle` y la del resumen por `GET /{id}` de la adopción.
+   * edición, no poder leerla solo deja los nombres sin resolver. Se pide el listado completo del alcance: los slugs
+   * se validan contra TODAS las fichas visibles. La vigencia sale siempre de una lectura nueva.
    */
   getFormData(fichaId: string | null, adopcionId: string | null): Observable<FichaFormData> {
     const ficha$: Observable<FichaLocalVM | null> = fichaId ? this.getDetalle(fichaId) : of(null);
@@ -173,9 +166,8 @@ export class FichasLocalesFacade {
   }
 
   /**
-   * Adopciones habilitadas, con nombres y vigencia: lo que el alta sin `?adopcion=` deja elegir (`adopcionesElegibles`).
-   * Sin `READ_ADOPTION` devuelve `[]` (el alta tampoco se ofrece: `CREAR_FICHA_ACCESS`). Relee los catálogos (no
-   * usa la caché): lo que se acaba de adoptar tiene que aparecer.
+   * Adopciones habilitadas, con nombres y vigencia: lo que el alta sin `?adopcion=` deja elegir. Sin `READ_ADOPTION`
+   * devuelve `[]` (el alta tampoco se ofrece). Relee los catálogos: lo recién adoptado tiene que aparecer.
    */
   getAdopcionesParaFicha(): Observable<FichaAdopcionResumen[]> {
     if (!this.auth.can(LEER_ADOPCIONES)) return of([]);
@@ -213,7 +205,7 @@ export class FichasLocalesFacade {
           )),
           // El `DELETE` salió bien: si la relectura falla, vale la regla del backend (publicada → despublicada).
           switchMap(() => this.fichas.getById(id).pipe(
-            catchError(() => of<FichaLocal>({ ...guardada, estado: 'DESPUBLICADO' })),
+            catchError(() => of<FichaLocal>(trasDesactivar(guardada))),
           )),
           map((releida) => ({ ficha: releida, despublicada: releida.estado !== 'PUBLICADO' })),
         );
@@ -239,7 +231,7 @@ export class FichasLocalesFacade {
    * Ejecuta una acción del workflow: sus transiciones en orden ("Enviar y publicar", P-3, son dos). Si una falla
    * no sigue; si ya se aplicó alguna, relee la ficha (`fichas$` no queda vieja) y propaga el error igual.
    */
-  ejecutar(id: string, accion: AccionWorkflow): Observable<FichaLocalVM> {
+  ejecutar(id: string, accion: AccionDirecta): Observable<FichaLocalVM> {
     let pasos = 0;
     return from(TRANSICIONES_DE_ACCION[accion]).pipe(
       concatMap((transicion) => this.fichas.transicion(id, transicion).pipe(tap(() => pasos++))),
@@ -255,6 +247,19 @@ export class FichasLocalesFacade {
         );
       }),
     );
+  }
+
+  /** Rechaza una ficha en revisión, con su motivo: queda `RECHAZADO` hasta que la corrijan y la reenvíen. */
+  rechazar(id: string, motivo: string): Observable<FichaLocalVM> {
+    return this.fichas.rechazar(id, motivo.trim()).pipe(
+      switchMap((ficha) => this.aVM(ficha)),
+      tap((rechazada) => this.reemplazar(rechazada)),
+    );
+  }
+
+  /** Historial de una ficha, de la versión más nueva a la más vieja. */
+  getVersiones(id: string): Observable<VersionDeFicha[]> {
+    return this.fichas.getVersiones(id).pipe(map((versiones) => [...versiones].sort((a, b) => b.numero - a.numero)));
   }
 
   /** "Desactivar" (`DELETE` lógico). El backend la sigue listando: en `fichas$` se actualiza (`trasDesactivar`), no se quita. */
@@ -278,10 +283,7 @@ export class FichasLocalesFacade {
     this._fichas$.next(lista.map((f) => (f.id === ficha.id ? ficha : f)));
   }
 
-  /**
-   * La adopción de la ficha, con título y slug de su plantilla y nombre del organismo. Sin `READ_ADOPTION`
-   * devuelve `null` (desde `V2.28` lo tienen SA, AB, AO y AGENT). `estricto` (alta): un error se propaga.
-   */
+  /** La adopción de la ficha, con sus nombres; `null` sin `READ_ADOPTION`. `estricto` (alta): un error se propaga. */
   private resumenAdopcion(id: string, estricto: boolean): Observable<FichaAdopcionResumen | null> {
     if (!this.auth.can(LEER_ADOPCIONES)) return of(null);
     const resumen$ = this.adopciones.getById(id).pipe(
@@ -305,9 +307,8 @@ export class FichasLocalesFacade {
   }
 
   /**
-   * Completa los nombres (`resolverNombres`). `releerSueltas`: olvida lo recordado de las adopciones de ESTAS
-   * fichas, para que si no vienen en el listado (deshabilitadas) se vuelvan a pedir; solo para la lectura de una
-   * ficha, nunca para un listado (sería un `GET` por adopción en cada recarga).
+   * Completa los nombres (`resolverNombres`). `releerSueltas`: vuelve a pedir las adopciones de ESTAS fichas que no
+   * vienen en el listado; solo para la lectura de una ficha, nunca para un listado (un `GET` por adopción).
    */
   private aVMs(lista: FichaLocal[], refrescar = false, releerSueltas = false): Observable<FichaLocalVM[]> {
     if (!lista.length) return of([]);
@@ -324,9 +325,8 @@ export class FichasLocalesFacade {
   }
 
   /**
-   * Lee con `GET /{id}` (que también devuelve las inactivas) las adopciones y plantillas de estas fichas que no
-   * vinieron en los listados, y las recuerda en `sueltas`: cada una se pide una sola vez por sesión, con
-   * concurrencia acotada (`leerDeAUno`). Primero las adopciones: de ellas sale qué plantillas faltan.
+   * Lee con `GET /{id}` las adopciones y plantillas de estas fichas que no vinieron en los listados, y las recuerda
+   * en `sueltas` (una vez por sesión). Primero las adopciones: de ellas sale qué plantillas faltan.
    */
   private completarSueltas(lista: FichaLocal[], ctx: CatalogosDeFichas): Observable<CatalogosDeFichas> {
     const faltanAdopciones = this.auth.can(LEER_ADOPCIONES) ? adopcionesSinLeer(lista, ctx, this.sueltas) : [];

@@ -164,8 +164,7 @@ export class AdopcionesFacade {
       map(([vm]) => vm),
       tap((actualizada) => {
         const resto = this._adopciones$.value.filter((a) => a.id !== id);
-        // Deshabilitarla desde la edición la saca del listado (el backend ya no la devuelve);
-        // rehabilitarla la vuelve a poner.
+        // El listado solo trae habilitadas: una deshabilitada no entra aunque se edite; rehabilitarla la vuelve a poner.
         if (!actualizada.habilitada) {
           this._adopciones$.next(resto);
           return;
@@ -178,7 +177,11 @@ export class AdopcionesFacade {
     );
   }
 
-  /** Borrado lógico (`enabled=false`): deja de listarse. */
+  /**
+   * Borrado lógico (`enabled=false`): deja de listarse y el backend despublica sus fichas publicadas. No hace falta
+   * avisarle al feature de fichas (ya depende de este: sería un ciclo): sus pantallas leen de nuevo al abrirse y
+   * `loadFichas` vacía `fichas$` antes de pedir, así que nunca muestran las publicadas de antes.
+   */
   deshabilitar(id: string): Observable<void> {
     return this.adopciones.deshabilitar(id).pipe(
       tap(() => this._adopciones$.next(this._adopciones$.value.filter((a) => a.id !== id))),

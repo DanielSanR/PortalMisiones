@@ -13,9 +13,11 @@
     </div>
 
     @if (badgeCount !== undefined) {
-      <span class="dashboard-panel__header-badge" [class.dashboard-panel__header-badge--info]="badgeVariant === 'info'">
-        {{ badgeCount }}
-      </span>
+      <span class="dashboard-panel__header-badge">{{ badgeCount }}</span>
+    }
+
+    @if (deEjemplo) {
+      <app-example-data-pill></app-example-data-pill>
     }
 
     <div class="dashboard-panel__header-extra">
@@ -33,10 +35,12 @@
     <ng-content></ng-content>
   </div>
 
-  <footer class="dashboard-panel__footer">
-    <app-gate-label [source]="gateSource" [permission]="gatePermission"></app-gate-label>
-    <div class="dashboard-panel__footer-extra">
-      <ng-content select="[panelFooterExtra]"></ng-content>
-    </div>
-  </footer>
+  @if (gateSource) {
+    <footer class="dashboard-panel__footer">
+      <app-gate-label [source]="gateSource" [permission]="gatePermission"></app-gate-label>
+      <div class="dashboard-panel__footer-extra">
+        <ng-content select="[panelFooterExtra]"></ng-content>
+      </div>
+    </footer>
+  }
 </section>

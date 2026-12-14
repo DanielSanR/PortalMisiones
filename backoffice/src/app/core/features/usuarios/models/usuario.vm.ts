@@ -8,10 +8,12 @@ export interface UsuarioVM {
   nombre: string;
   apellido: string;
   email: string;
-  /** `null` si la fuente no lo informa (hoy el backend real lo manda vacío, G-13). */
+  /** Rol vigente. `null` si no es uno de los canónicos (ver `rolPropio`) o la fuente no lo informa. */
   rol: UserRole | null;
+  /** Rol creado desde Roles (no canónico): su código y con qué nombre se muestra. */
+  rolPropio?: { codigo: string; nombre: string } | null;
+  /** El backend no lo informa (G-13) y no se muestra: solo lo usa la edición, que hoy existe únicamente con la fuente simulada. */
   organismoId: string | null;
-  organismoNombre?: string;
   activo: boolean;
 }
 

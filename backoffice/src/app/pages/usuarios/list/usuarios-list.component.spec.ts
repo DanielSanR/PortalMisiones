@@ -25,14 +25,14 @@ const SESION: SesionUsuariosVM = {
 /** Cambios de estado de cuenta pedidos (`setAccountStatus`), para los casos de activar y desactivar. */
 let estados: [string, boolean][] = [];
 
-const facade = (fuente: FuenteDePrueba<UsuarioVM>) => {
+const facade = (fuente: FuenteDePrueba<UsuarioVM>, sesion: SesionUsuariosVM = SESION) => {
   estados = [];
   return [{
     provide: UsuariosFacade,
     useValue: {
       usuarios$: fuente.filas$,
       loadUsuarios: fuente.cargar,
-      sesion$: new BehaviorSubject(SESION),
+      sesion$: new BehaviorSubject(sesion),
       edicionDisponible: true,
       accionesDeCuentaDisponibles: true,
       borradoDefinitivoDisponible: true,
@@ -56,7 +56,7 @@ describeLista<UsuarioVM>({
   errorTitulo: 'No pudimos cargar los usuarios',
   vacio: { titulo: 'Todavía no hay usuarios', cta: 'Nuevo usuario' },
   sinCrear: { permisos: ['READ_USER'] },
-  sinResultados: { texto: 'Ningún usuario coincide con la búsqueda o el filtro aplicado.', cta: 'Limpiar filtros' },
+  sinResultados: { texto: 'Ningún usuario coincide con la búsqueda o los filtros aplicados.', cta: 'Limpiar filtros' },
   busqueda: { termino: 'benítez', esperadas: (u) => u.apellido === 'Benítez' },
   ordenPorNombre: 'Usuario',
   // Fila 0 = la cuenta de la sesión: no se ofrece desactivarla ni eliminarla.
@@ -109,6 +109,16 @@ describe('UsuariosListComponent · cuenta, filtro y alta', () => {
     expect(po.avisos).toEqual([{ mensaje: 'Cuenta desactivada', accion: 'OK', duracion: 3000, clase: 'snackbar-success' }]);
     expect(po.filaOcupada(1)).toBeFalse();
     flush();
+  }));
+
+  it('tras desactivar, el foco vuelve a la fila (no cae en `body`)', fakeAsync(() => {
+    montar();
+    po.elegirDelMenu(1, 'Desactivar cuenta');
+    po.pulsar(po.confirmacion()!.confirmar);
+    fuente.terminarBaja(true);
+    po.asentar();
+    flush();
+    expect(po.host.querySelectorAll('tr.mat-mdc-row')[1].contains(document.activeElement)).toBeTrue();
   }));
 
   it('"Activar cuenta" pide el estado activo y avisa "Cuenta activada"; cancelar no pide nada', fakeAsync(() => {
@@ -189,6 +199,93 @@ describe('UsuariosListComponent · cuenta, filtro y alta', () => {
     dialogos.cerrar(true);
     po.asentar();
     expect(po.avisos).toEqual([{ mensaje: 'Email actualizado', accion: 'OK', duracion: 3000, clase: 'snackbar-success' }]);
+    flush();
+  }));
+});
+
+describe('UsuariosListComponent · rol', () => {
+  const { SUPERADMIN, ADMIN_BACKOFFICE, AGENT } = UserRole;
+  /** 0 = la cuenta de quien opera. */
+  const CON_ROL: UsuarioVM[] = [ADMIN_BACKOFFICE, SUPERADMIN, ADMIN_BACKOFFICE, AGENT, AGENT, null, null]
+    .map((rol, i) => ({
+      ...USUARIOS[i], activo: true, rol, rolPropio: i === 5 ? { codigo: 'MESA', nombre: 'Mesa de entradas' } : null,
+    }));
+  let po: ListaPO<UsuariosListComponent>;
+  let fuente: FuenteDePrueba<UsuarioVM>;
+
+  function montar(rol: UserRole): void {
+    fuente = new FuenteDePrueba(CON_ROL);
+    po = montarLista({
+      componente: UsuariosListComponent,
+      providers: facade(fuente, { ...SESION, rol, esSuperAdmin: rol === SUPERADMIN }),
+      permisos: PERMISOS,
+    });
+    po.asentar();
+  }
+
+  const nombres = (): string[] => po.nombres('.cell-name__principal');
+  const elegirRol = (codigo: string): void => {
+    po.fixture.componentInstance.rolCtrl.setValue(codigo);
+    po.asentar();
+  };
+
+  afterEach(() => desmontarLista(po));
+
+  it('la columna nombra el rol, también uno propio; al que no lo informa no le inventa uno', fakeAsync(() => {
+    montar(SUPERADMIN);
+    expect(po.nombres('.usuarios-list__rol')).toEqual([
+      'Administrador de Backoffice', 'Super Administrador', 'Administrador de Backoffice', 'Operador', 'Operador', 'Mesa de entradas', '',
+    ]);
+    flush();
+  }));
+
+  it('no hay columna Organismo: el backend no lo informa', fakeAsync(() => {
+    montar(SUPERADMIN);
+    const encabezados = Array.from(po.host.querySelectorAll('th')).map((th) => th.textContent!.trim());
+    expect(encabezados).toContain('Rol');
+    expect(encabezados.join()).not.toContain('Organismo');
+    expect(po.host.textContent).not.toContain('Sin organismo');
+    flush();
+  }));
+
+  it('el filtro por rol deja sus filas, su chip y contadores que coinciden; quitar el chip no toca el otro filtro', fakeAsync(() => {
+    montar(SUPERADMIN);
+    expect(po.host.querySelector('mat-select[aria-label="Filtrar por rol"]')).not.toBeNull();
+    po.elegirTab('Activos');
+    elegirRol(AGENT);
+    expect(nombres()).toEqual(['Diego Franco', 'Elena Gómez']);
+    expect(po.chips()).toEqual(['Cuenta: Activas', 'Rol: Operador']);
+    expect(po.tabs().map((t) => t.etiqueta)).toEqual(['Todos2', 'Activos2', 'Inactivos0']);
+
+    po.fixture.componentInstance.lista.quitar('rol');
+    po.asentar();
+    expect(po.chips()).toEqual(['Cuenta: Activas']);
+    expect(nombres().length).toBe(7);
+    flush();
+  }));
+
+  it('si ya nadie tiene el rol elegido, deja de filtrar', fakeAsync(() => {
+    montar(SUPERADMIN);
+    elegirRol('MESA');
+    expect(nombres()).toEqual(['Fabián Ibarra']);
+    fuente.filas$.next(CON_ROL.filter((u) => !u.rolPropio));
+    po.asentar();
+    expect(po.chips()).toEqual([]);
+    expect(nombres().length).toBe(6);
+    flush();
+  }));
+
+  it('un Administrador de Backoffice no ve lo que el backend rechaza: nada sobre cuentas privilegiadas, ni la suya', fakeAsync(() => {
+    montar(ADMIN_BACKOFFICE);
+    const acciones = (i: number): string[] => po.fixture.componentInstance.accionesDe(CON_ROL[i]).map((a) => a.label);
+    expect([0, 1, 2].map(acciones)).toEqual([[], [], []]);
+    expect(po.opcionesDelMenu(3)).toEqual(['Cambiar email', 'Cambiar contraseña', 'Desactivar cuenta', 'Eliminar definitivamente']);
+    flush();
+  }));
+
+  it('un Super Administrador sí gestiona las privilegiadas, salvo su contraseña', fakeAsync(() => {
+    montar(SUPERADMIN);
+    expect(po.opcionesDelMenu(2)).toEqual(['Cambiar email', 'Desactivar cuenta', 'Eliminar definitivamente']);
     flush();
   }));
 });

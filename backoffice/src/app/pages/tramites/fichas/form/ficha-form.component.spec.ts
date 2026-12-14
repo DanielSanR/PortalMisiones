@@ -16,6 +16,7 @@ import { FichaFormComponent } from './ficha-form.component';
 class PuntosPanelStub {
   @Input() fichaId = '';
   @Input() localidad: string | null = null;
+  @Input() fichaActiva = true;
 }
 
 /** Reemplaza al gating por permiso: siempre dibuja. */
@@ -35,9 +36,7 @@ const FICHA: FichaLocalVM = {
   organismoId: 'o-1', organismoNombre: 'Municipalidad de Posadas', localidadNombre: 'Posadas',
 };
 
-const LIBRE: FichaFormData['ocupadas'] = {
-  localidadIds: [], localidadIdsDesactivadas: [], slugs: [],
-};
+const LIBRE: FichaFormData['ocupadas'] = { localidadIds: [], slugs: [] };
 
 const ADOPCION: FichaAdopcionResumen = {
   id: 'a-1', plantillaTitulo: 'Obtener la licencia de conducir', plantillaSlug: 'licencia', organismoNombre: 'Municipalidad de Posadas',
@@ -183,6 +182,17 @@ describe('FichaFormComponent', () => {
       expect(el().querySelector('app-puntos-atencion-panel')).toBeNull();
       expect(el().querySelector('#fichaform-despues')!.textContent).toContain('Después de crearla');
       expect(el().querySelectorAll('.pasos-lista__item').length).toBe(3);
+    });
+
+    it('con "Ficha activa" apagado, la pista de Localidad, la ayuda y los pasos dicen lo que pasa con una desactivada', () => {
+      expect(el().textContent).toContain('no se pueden elegir');
+      fixture.componentInstance.form.controls.activa.setValue(false);
+      fixture.detectChanges();
+
+      expect(el().textContent).not.toContain('no se pueden elegir');
+      expect(el().textContent).toContain('podés elegir también una localidad que ya tenga otra activa');
+      expect(el().querySelector('#fichaform-activa-ayuda')!.textContent).toContain('no se ofrece en esta localidad');
+      expect(el().querySelector('[data-paso="reactivar"]')).not.toBeNull();
     });
 
     it('con el form inválido no guarda y muestra el resumen de errores', async () => {
@@ -898,7 +908,7 @@ describe('FichaFormComponent', () => {
       const banner = el().querySelector<HTMLElement>('[data-banner="error-servidor"] .form-error-banner')!;
       expect(banner.getAttribute('tabindex')).toBe('-1');
       expect(document.activeElement).toBe(banner);
-      expect(document.getElementById(banner.getAttribute('aria-describedby')!)!.textContent).toContain('slug ya esté en uso');
+      expect(document.getElementById(banner.getAttribute('aria-describedby')!)!.textContent).toContain('El servidor tuvo un error');
       fixture.nativeElement.remove();
     });
   });
@@ -982,9 +992,46 @@ describe('FichaFormComponent', () => {
     });
   });
 
+  describe('avisos según el estado', () => {
+    const aviso = (nombre: string): string | undefined => el().querySelector(`[data-aviso="${nombre}"]`)?.textContent ?? undefined;
+
+    it('rechazada: muestra el motivo y aclara que guardar no la reenvía', async () => {
+      await crear({ ...FICHA, estado: 'RECHAZADO', motivoRechazo: 'Faltan los costos.' });
+      expect(aviso('rechazada')).toContain('Faltan los costos.');
+      expect(aviso('rechazada')).toContain('Guardar no la reenvía');
+    });
+
+    it('despublicada: dice que no se puede volver a publicar y cuál es la salida', async () => {
+      await crear({ ...FICHA, estado: 'DESPUBLICADO', activa: false });
+      expect(aviso('despublicada')).toContain('no se puede volver a publicar');
+      expect(aviso('despublicada')).toContain('creá otra ficha');
+    });
+
+    it('en los demás estados no hay ninguno de los dos', async () => {
+      await crear(FICHA);
+      expect(aviso('rechazada')).toBeUndefined();
+      expect(aviso('despublicada')).toBeUndefined();
+    });
+  });
+
+  describe('reactivar una ficha cuyo lugar ya se ocupó', () => {
+    it('al prender "Ficha activa" se ve el slug repetido y no se guarda', async () => {
+      await crear({ ...FICHA, activa: false }, { localidadIds: [], slugs: [FICHA.slug] });
+      const { slug, activa } = fixture.componentInstance.form.controls;
+      expect(slug.valid).toBeTrue();
+
+      activa.setValue(true);
+      activa.markAsDirty();
+      expect(slug.hasError('slugRepetido')).toBeTrue();
+      expect(slug.touched).toBeTrue();
+      await fixture.componentInstance.onSubmit();
+      expect(facade.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('alta con localidades que ya tienen ficha', () => {
     beforeEach(() => crear(null, {
-      localidadIds: ['l-1', 'l-2'], localidadIdsDesactivadas: ['l-2'],
+      localidadIds: ['l-1'],
       slugs: ['slug-en-uso'],
     }));
 
@@ -996,18 +1043,19 @@ describe('FichaFormComponent', () => {
       expect(facade.create).not.toHaveBeenCalled();
     });
 
-    it('si la ficha de la localidad está desactivada, pide reactivarla en vez de crear otra', async () => {
-      const localidad = fixture.componentInstance.form.controls.localidadId;
-      localidad.setValue('l-2');
-      expect(localidad.hasError('localidadDesactivada')).toBeTrue();
-      await fixture.componentInstance.onSubmit();
-      fixture.detectChanges();
-
-      expect(facade.create).not.toHaveBeenCalled();
-      expect(el().querySelector('app-form-error-banner')!.textContent).toContain('reactivala');
+    it('al crearla desactivada la localidad se puede elegir; al volver a activarla, no', () => {
+      const { componentInstance } = fixture;
+      const { activa, localidadId } = componentInstance.form.controls;
+      expect(componentInstance.ocupada('l-1')).toBeTrue();
+      activa.setValue(false);
+      expect(componentInstance.ocupada('l-1')).toBeFalse();
+      localidadId.setValue('l-1');
+      expect(localidadId.valid).toBeTrue();
+      activa.setValue(true);
+      expect(localidadId.hasError('localidadOcupada')).toBeTrue();
     });
 
-    it('un slug que ya usa otra ficha (activa o desactivada) no se acepta', () => {
+    it('un slug que ya usa otra ficha activa no se acepta', () => {
       const slug = fixture.componentInstance.form.controls.slug;
       slug.setValue('Slug en uso');
       expect(slug.hasError('slugRepetido')).toBeTrue();

@@ -1,8 +1,43 @@
 @use 'shared-styles/mixins' as *;
 
-// Select de acción de la fila A del well: fondo de card para que se lea sobre el well sunken.
-.filter-select {
+// Selects y fechas del toolbar: fondo de card para que se lean sobre el well sunken.
+.auditlist-filtro {
   @include list-filter-field;
-  flex: 0 1 200px;
-  min-width: 160px;
+  flex: 0 1 190px;
+  min-width: 150px;
+
+  // Un email no entra en el ancho de los otros.
+  &--usuario {
+    flex-basis: 240px;
+  }
+}
+
+// Región viva siempre montada. Vacía sale del flujo para no sumar el `gap` del toolbar; con `display: none` saldría
+// también del árbol de accesibilidad y el primer error podría no anunciarse.
+.auditlist-rango {
+  margin: 0;
+  font-size: var(--theme-font-size-sm);
+  color: var(--theme-error-icon);
+
+  &:empty {
+    position: absolute;
+  }
+}
+
+// Recibe el foco por código al reintentar; no es un control.
+.auditlist-resultados {
+  border-radius: var(--theme-radius-md);
+  @include focus-ring;
+}
+
+.auditlist-aviso {
+  &__texto {
+    flex: 1 1 auto;
+  }
+}
+
+// Un email o un slug largos se parten en vez de ensanchar la tabla: en mobile dejaban la fila fuera de la pantalla.
+.auditlist-corta {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

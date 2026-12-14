@@ -3,7 +3,8 @@ import { FichaFormData, FichaLocal } from '../models/ficha-local.vm';
 
 /**
  * Reglas de validación de una ficha por localidad. Funciones puras (hoja): no conocen el formulario; devuelven
- * la CLAVE del error (o `null`), y la pantalla pone el texto.
+ * la CLAVE del error (o `null`), y la pantalla pone el texto. Los duplicados (localidad, slug) solo importan si la
+ * ficha queda ACTIVA: guardarla inactiva no choca con nada.
  */
 
 /** Largo máximo del slug (la columna es VARCHAR sin largo, pero el slug va en una URL). */
@@ -16,14 +17,13 @@ const PATRON_URL = /^https?:\/\/[^\s/$.?#][^\s]*$/i;
 export type FichasOcupadas = FichaFormData['ocupadas'];
 
 export type ErrorDeUrl = 'urlEsquema' | 'urlEspacios' | 'urlIncompleta';
-export type ErrorDeLocalidad = 'localidadOcupada' | 'localidadDesactivada';
 
 /** El slug tiene que dejar algo después de canonicalizarlo ("¡¡¡" no sirve). Vacío no cuenta: es de `required`. */
 export function slugSinContenido(slug: string): boolean {
   return !!slug.trim() && !canonicalizarSlug(slug);
 }
 
-/** El slug (canonicalizado) ya lo usa otra ficha, activa o desactivada. */
+/** El slug (canonicalizado) ya lo usa otra ficha activa. */
 export function slugRepetido(slug: string, ocupadas: FichasOcupadas): boolean {
   const canonico = canonicalizarSlug(slug);
   return !!canonico && ocupadas.slugs.includes(canonico);
@@ -42,31 +42,15 @@ export function errorDeUrl(url: string): ErrorDeUrl | null {
   return PATRON_URL.test(valor) ? null : 'urlIncompleta';
 }
 
-/** ¿La localidad ya tiene una ficha (activa o desactivada) en esta adopción? */
+/** ¿La localidad ya tiene otra ficha activa en esta adopción? */
 export function localidadOcupada(localidadId: string, ocupadas: FichasOcupadas): boolean {
-  return ocupadas.localidadIds.includes(localidadId);
-}
-
-/** ¿La ficha que ocupa la localidad está desactivada? Entonces no se crea otra: se reactiva esa. */
-export function localidadOcupadaPorDesactivada(localidadId: string, ocupadas: FichasOcupadas): boolean {
-  return ocupadas.localidadIdsDesactivadas.includes(localidadId);
+  return !!localidadId && ocupadas.localidadIds.includes(localidadId);
 }
 
 /**
- * Alta: la localidad elegida ya tiene ficha de esta adopción. El backend tiene UNIQUE (adopción, localidad) y lo
- * rechaza con un 500 sin detalle; si la que la ocupa está desactivada, el error lo dice (se reactiva esa).
- */
-export function errorDeLocalidad(localidadId: string, ocupadas: FichasOcupadas): ErrorDeLocalidad | null {
-  if (!localidadId || !localidadOcupada(localidadId, ocupadas)) return null;
-  return localidadOcupadaPorDesactivada(localidadId, ocupadas) ? 'localidadDesactivada' : 'localidadOcupada';
-}
-
-/**
- * Reactivar (en edición) una ficha desactivada cuya localidad ya tiene otra ficha activa de la misma adopción
- * dejaría dos activas. Solo puede pasar con duplicados anteriores al UNIQUE del backend. Si la otra también está
- * desactivada, reactivar esta no deja dos activas.
+ * Reactivar (en edición) una ficha desactivada puede chocar: mientras estuvo inactiva, la localidad la pudo tomar otra
+ * ficha activa de la misma adopción. Lo mismo puede pasar con su slug, que se valida en su campo (`slugRepetido`).
  */
 export function reactivacionDuplicada(ficha: Pick<FichaLocal, 'activa' | 'localidadId'>, ocupadas: FichasOcupadas): boolean {
-  if (ficha.activa || !ficha.localidadId) return false;
-  return localidadOcupada(ficha.localidadId, ocupadas) && !localidadOcupadaPorDesactivada(ficha.localidadId, ocupadas);
+  return !ficha.activa && localidadOcupada(ficha.localidadId, ocupadas);
 }

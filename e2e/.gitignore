@@ -1,2 +1,4 @@
 final_runs/
 __pycache__/
+backend-local/.src/
+tramos/resultados/

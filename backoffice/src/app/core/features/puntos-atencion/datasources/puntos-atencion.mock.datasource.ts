@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable, delay, of } from 'rxjs';
 import { API_CODES } from '@core/constants/api-codes.constants';
 import { errorDeNegocio } from '@core/mocks/mock-errors';
+import { esFichaInactiva } from '@core/mocks/fichas-activas.mock';
 import { semillaAtadaAAdopciones } from '@core/config/data-source.config';
 import { PuntosAtencionDataSource } from './puntos-atencion.datasource';
 import { AttentionPointRequestDTO, AttentionPointResponseDTO, PuntosAtencionFiltro } from '../models/punto-atencion.dto';
@@ -50,9 +51,10 @@ function semilla(): AttentionPointResponseDTO[] {
 }
 
 /**
- * Implementación mock en memoria, fiel a `AttentionPointService` (`dev` @ `586b670`) con alcance global: sin
+ * Implementación mock en memoria, fiel a `AttentionPointService` (`dev` @ `cd1c702`) con alcance global: sin
  * filtro lista activos e inactivos, y filtrando por ficha solo los activos; `4012` por campos obligatorios vacíos
- * o coordenadas fuera de rango, `4073` si el punto no existe, PUT total y `DELETE` lógico. No puede validar que la ficha exista (no conoce otros datasources).
+ * o coordenadas fuera de rango, `4073` si el punto no existe, `4077` al crear o editar uno de una ficha inactiva, PUT total
+ * y `DELETE` lógico (que no mira la ficha). No puede validar que la ficha exista (no conoce otros datasources).
  */
 @Injectable()
 export class PuntosAtencionMockDataSource extends PuntosAtencionDataSource {
@@ -75,6 +77,7 @@ export class PuntosAtencionMockDataSource extends PuntosAtencionDataSource {
   create(form: PuntoAtencionFormValue): Observable<PuntoAtencionVM> {
     const request = toAttentionPointRequest(form);
     if (!this.valido(request)) return this.invalido();
+    if (esFichaInactiva(request.organismProcedureLocationId)) return this.fichaInactiva();
     const nuevo: AttentionPointResponseDTO = { id: crypto.randomUUID(), ...request };
     this.data = [...this.data, nuevo];
     return of(toPuntoAtencionVM(nuevo)).pipe(delay(DELAY));
@@ -85,6 +88,7 @@ export class PuntosAtencionMockDataSource extends PuntosAtencionDataSource {
     // Igual que el servicio: primero valida coordenadas, después busca el punto.
     if (!this.valido(request)) return this.invalido();
     if (!this.data.some((x) => x.id === id)) return this.noExiste(id);
+    if (esFichaInactiva(request.organismProcedureLocationId)) return this.fichaInactiva();
     const actualizado: AttentionPointResponseDTO = { id, ...request };
     this.data = this.data.map((x) => (x.id === id ? actualizado : x));
     return of(toPuntoAtencionVM(actualizado)).pipe(delay(DELAY));
@@ -105,6 +109,12 @@ export class PuntosAtencionMockDataSource extends PuntosAtencionDataSource {
 
   private invalido(): Observable<never> {
     return errorDeNegocio(API_CODES.VALIDATION, 'Verifique los campos de los elementos enviados.', 400);
+  }
+
+  private fichaInactiva(): Observable<never> {
+    return errorDeNegocio(
+      API_CODES.PUBLICATION_TRANSITION_INVALID, 'La transición de publicación solicitada no es válida desde el estado actual.',
+    );
   }
 
   private noExiste(id: string): Observable<never> {

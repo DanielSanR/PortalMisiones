@@ -1,5 +1,7 @@
 import { UserRole } from '../enums/user-role.enum';
-import { ADOPTAR_ACCESS, CREAR_ETIQUETA_ACCESS, EDITAR_USUARIO_ACCESS } from '../constants/policy-overrides.constants';
+import { ADOPTAR_ACCESS, CREAR_ETIQUETA_ACCESS, EDITAR_USUARIO_ACCESS, LEER_AUDITORIA_ACCESS, MODERAR_FEEDBACK_ACCESS } from '../constants/policy-overrides.constants';
+import { COMANDOS } from '../constants/comandos.constants';
+import { NAV_ITEMS } from '../constants/role-mapping.constants';
 import { AuthUser } from '../models/auth.model';
 import { AuthzContext, authzContextDe, canPerform, evaluateAccess } from './authorization.utils';
 
@@ -93,6 +95,35 @@ describe('organismo en la sesión (G-2, backend 586b670)', () => {
     expect(evaluateAccess(ctx(AO, ['UPDATE_USER'], false), EDITAR_USUARIO_ACCESS)).toBeFalse();
     expect(evaluateAccess(ctx([UserRole.SUPERADMIN], ['UPDATE_USER', 'READ_ORGANISM']), EDITAR_USUARIO_ACCESS)).toBeTrue();
     expect(evaluateAccess(ctx([UserRole.AGENT], ['UPDATE_USER', 'READ_ORGANISM']), EDITAR_USUARIO_ACCESS)).toBeFalse();
+  });
+});
+
+describe('LEER_AUDITORIA_ACCESS (hasRole SUPERADMIN)', () => {
+  it('entra quien tiene el rol SUPERADMIN, aunque tenga otros y sin ningún permiso; nadie más, tenga lo que tenga', () => {
+    expect(evaluateAccess(ctx([UserRole.SUPERADMIN], []), LEER_AUDITORIA_ACCESS)).toBeTrue();
+    expect(evaluateAccess(ctx([UserRole.AGENT, UserRole.SUPERADMIN], []), LEER_AUDITORIA_ACCESS)).toBeTrue();
+    for (const rol of Object.values(UserRole).filter((r) => r !== UserRole.SUPERADMIN)) {
+      expect(evaluateAccess(ctx([rol], ['READ_USER', 'VIEW_ANALYTICS']), LEER_AUDITORIA_ACCESS)).withContext(rol).toBeFalse();
+    }
+  });
+
+  it('el menú usa esa misma regla', () => {
+    expect(NAV_ITEMS.find((item) => item.route === '/dashboard/auditoria')?.rule).toBe(LEER_AUDITORIA_ACCESS);
+  });
+});
+
+describe('MODERAR_FEEDBACK_ACCESS (rol SUPERADMIN o ADMIN_BACKOFFICE y MODERATE_FEEDBACK)', () => {
+  it('exige las dos cosas: ni el rol solo ni el permiso solo alcanzan', () => {
+    for (const rol of Object.values(UserRole)) {
+      const admite = rol === UserRole.SUPERADMIN || rol === UserRole.ADMIN_BACKOFFICE;
+      expect(evaluateAccess(ctx([rol], ['MODERATE_FEEDBACK']), MODERAR_FEEDBACK_ACCESS)).withContext(rol).toBe(admite);
+      expect(evaluateAccess(ctx([rol], ['READ_VARIANT']), MODERAR_FEEDBACK_ACCESS)).withContext(`${rol} sin el permiso`).toBeFalse();
+    }
+  });
+
+  it('el menú y el buscador de comandos usan esa misma regla', () => {
+    expect(NAV_ITEMS.find((item) => item.route === '/dashboard/feedback')?.rule).toBe(MODERAR_FEEDBACK_ACCESS);
+    expect(COMANDOS.find((comando) => comando.route === '/dashboard/feedback')?.rule).toBe(MODERAR_FEEDBACK_ACCESS);
   });
 });
 

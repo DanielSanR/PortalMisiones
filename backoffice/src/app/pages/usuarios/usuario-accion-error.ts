@@ -22,9 +22,9 @@ export function esAccionDenegada(err: unknown): boolean {
 }
 
 /**
- * Texto propio para el 403 `4029` de una acción de cuenta (backend `dev` @ `586b670`, PPDT-5.1). El
- * listado `GET /api/user` no trae el rol de cada fila, así que la acción no se puede ocultar de antemano;
- * lo que sí se sabe es quién opera, y con eso alcanza para decir el motivo:
+ * Texto propio para el 403 `4029` de una acción de cuenta (PPDT-5.1). La lista no ofrece lo que se sabe que va a
+ * fallar (`ofreceGestionDeCuenta`, `ofreceCambioDePassword`): esto cubre el rol que cambió después de cargarla. Con
+ * quién opera alcanza para decir el motivo:
  *
  * - Contraseña (`UserController.changeUserPassword`): rechaza SIEMPRE que la cuenta sea de un Super
  *   Administrador o de un Administrador de Backoffice, opere quien opere.

@@ -168,6 +168,9 @@ export class FichaFormComponent extends FichaFormEstado implements OnInit, Puede
     this.form.controls.localidadId.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.seguirLocalidad());
+    this.form.controls.activa.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.alCambiarActiva());
 
     this.cargar();
   }

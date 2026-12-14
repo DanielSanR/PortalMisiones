@@ -108,6 +108,10 @@
                   "with": "src/app/core/mocks/excluded-mock.datasource.ts"
                 },
                 {
+                  "replace": "src/app/core/features/feedback/datasources/feedback.mock.datasource.ts",
+                  "with": "src/app/core/mocks/excluded-mock.datasource.ts"
+                },
+                {
                   "replace": "src/app/core/features/fichas-locales/datasources/fichas-locales.mock.datasource.ts",
                   "with": "src/app/core/mocks/excluded-mock.datasource.ts"
                 },

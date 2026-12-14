@@ -1,207 +1,255 @@
-import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef, DestroyRef, inject } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
+import { AsyncPipe, DatePipe } from '@angular/common';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, catchError, debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
+import { BehaviorSubject, combineLatest, distinctUntilChanged, map, skip, startWith } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MatNativeDateModule } from '@angular/material/core';
-import { SharedTableComponent, TableCellDirective, TableColumn, TablePageEvent } from '@shared/components/table';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { MODERAR_FEEDBACK_ACCESS } from '@core/constants/policy-overrides.constants';
+import { SharedTableComponent, TableCellDirective, TableColumn } from '@shared/components/table';
+import { ActiveFiltersComponent, FiltroActivo } from '@shared/components/active-filters';
 import { FilterTabsComponent, FilterTabOption } from '@shared/components/filter-tabs';
 import { ListSearchComponent } from '@shared/components/list-search';
-import { PageActionsDirective } from '@shared/directives/page-actions.directive';
-import { provideFechaArDatepicker } from '@shared/adapters/fecha-ar-date-adapter';
-import { CuentaFacade } from '@features/cuenta';
-import { FeedbackFacade, FeedbackFilterVM, FeedbackPageVM, FeedbackStatsVM, FeedbackVM } from '@features/feedback';
+import { RowAction, RowActionsComponent } from '@shared/components/row-actions';
+import { confirmarBaja } from '@shared/utils/confirmar-baja';
+import { enfocarTrasEliminar, indiceDeFilaActiva } from '@shared/utils/foco-lista';
+import { ListaCliente, TextosDeVacio, compararTexto } from '@shared/utils/lista-cliente';
+import { DecisionDeModeracion, EstadoDeOpinion, FeedbackFacade, OpinionVM } from '@features/feedback';
+import { errorDeModerar, esOpinionDesactualizada } from '../feedback-accion-error';
+import { BANDEJAS, DECISIONES_DE, DECISIONES_UI, avisoDeNombres, citaDe, confirmacionDeModerar, datosDe } from './feedback-moderacion';
 
+/** Un comentario que pasa de esto se muestra recortado, con un botón para leerlo entero. Uno más corto nunca se recorta. */
+const LARGO_COLAPSADO = 150;
+const RENGLONES_COLAPSADO = 2;
+
+type Valoracion = '' | 'util' | 'no-util';
+
+interface FiltrosDeBandeja {
+  /** Los resuelve el servidor: cambiarlos vuelve a pedir la lista. */
+  estado: EstadoDeOpinion;
+  organismoId: string;
+  /** Se resuelve acá, sobre todo lo que trajo el servidor. */
+  valoracion: Valoracion;
+  organismos: { id: string; nombre: string }[];
+}
+
+/**
+ * Feedback ciudadano: bandeja de moderación. El servidor devuelve completas (sin paginar) las opiniones de un estado y,
+ * si se elige, de un organismo; la búsqueda, la valoración, el orden y el paginado se resuelven sobre todo eso.
+ *
+ * Quien no puede leer fichas u organismos (hoy, ADMIN_BACKOFFICE) modera igual, sin esos nombres: la pantalla lo avisa.
+ * Quién moderó no se muestra: el backend entrega un id sin nombre.
+ */
 @Component({
-  selector: 'app-feedback',
+  selector: 'app-feedback-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [provideFechaArDatepicker()],
   imports: [
+    AsyncPipe,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
-    MatInputModule,
-    MatDatepickerModule,
-    MatNativeDateModule,
+    MatSelectModule,
+    MatSnackBarModule,
     SharedTableComponent,
     TableCellDirective,
+    RowActionsComponent,
     FilterTabsComponent,
+    ActiveFiltersComponent,
     ListSearchComponent,
-    PageActionsDirective,
   ],
   templateUrl: './feedback-list.component.html',
   styleUrl: './feedback-list.component.scss',
 })
 export class FeedbackListComponent implements OnInit {
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly cdr = inject(ChangeDetectorRef);
   private readonly facade = inject(FeedbackFacade);
-  /** Da el tamaño de página inicial: la preferencia "Filas por página". */
-  private readonly cuenta = inject(CuentaFacade);
-  private readonly route = inject(ActivatedRoute);
-  /** Cada emisión dispara una consulta; `switchMap` descarta la anterior si sigue en vuelo. */
-  private readonly load$ = new Subject<FeedbackFilterVM>();
-  /** Cada emisión vuelve a pedir el resumen (carga inicial y "Reintentar"). */
-  private readonly loadStats$ = new Subject<void>();
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
-  registros: FeedbackVM[] = [];
-  stats: FeedbackStatsVM | null = null;
-  /** Falló el resumen: en su lugar se muestra un aviso compacto con "Reintentar". */
-  statsError = false;
-  statsCargando = false;
-  loading = true;
-  /** La carga falló: la tabla muestra su estado de error con "Reintentar" en vez del vacío. */
-  error = false;
-  totalItems = 0;
-  currentPage = 0;
-  /** Arranca en "Filas por página" (Preferencias); después lo cambia el paginador. */
-  pageSize: number = this.cuenta.filasPorPagina;
-  tramiteIdFijo: string | null = null;
+  @ViewChild('resultados') private resultados?: ElementRef<HTMLElement>;
 
-  columns: TableColumn<FeedbackVM>[] = [
-    { key: 'util',       label: 'Valoración', width: '120px' },
-    { key: 'tramite',    label: 'Trámite' },
-    { key: 'comentario', label: 'Comentario' },
-    { key: 'fecha',      label: 'Fecha',      width: '150px', hideOnMobile: true },
-  ];
+  readonly fuenteSimulada = this.facade.fuenteSimulada;
+  readonly tabs: FilterTabOption[] = BANDEJAS.map(({ estado, nombre }) => ({ value: estado, label: nombre }));
 
-  readonly filterForm = new FormGroup({
-    search: new FormControl('', { nonNullable: true }),
-    esUtil: new FormControl<boolean | ''>('', { nonNullable: true }),
-    fechaDesde: new FormControl<Date | null>(null),
-    fechaHasta: new FormControl<Date | null>(null),
+  readonly estado$ = new BehaviorSubject<EstadoDeOpinion>('PENDING');
+  readonly organismoCtrl = new FormControl('', { nonNullable: true });
+  readonly valoracionCtrl = new FormControl<Valoracion>('', { nonNullable: true });
+
+  private readonly organismo$ = this.organismoCtrl.valueChanges.pipe(startWith(''), distinctUntilChanged());
+  private readonly valoracion$ = this.valoracionCtrl.valueChanges.pipe(startWith<Valoracion>(''));
+  /** Los nombres se leen al entrar; cambiar de bandeja o de organismo no los vuelve a pedir. */
+  private entrando = true;
+
+  readonly lista = new ListaCliente<OpinionVM, FiltrosDeBandeja>({
+    fuente$: this.facade.opiniones$,
+    cargar: () => {
+      const releerNombres = this.entrando;
+      this.entrando = false;
+      return this.facade.cargar(
+        { estado: this.estado$.value, organismoId: this.organismoCtrl.value || undefined }, releerNombres,
+      );
+    },
+    buscarEn: (o) => [o.comentario, o.tramiteTitulo, o.fichaSlug, o.localidadNombre, o.organismoNombre],
+    comparar: (a, b, columna) => (columna === 'fecha'
+      ? (a.recibida?.getTime() ?? 0) - (b.recibida?.getTime() ?? 0)
+      : compararTexto(a.tramiteTitulo ?? a.fichaSlug, b.tramiteTitulo ?? b.fichaSlug)),
+    filtros$: combineLatest([this.estado$, this.organismo$, this.valoracion$, this.facade.nombres$]).pipe(
+      map(([estado, organismoId, valoracion, nombres]): FiltrosDeBandeja =>
+        ({ estado, organismoId, valoracion, organismos: nombres?.opcionesDeOrganismo ?? [] })),
+    ),
+    filtrar: (opiniones, { valoracion }) =>
+      (valoracion ? opiniones.filter((o) => o.esUtil === (valoracion === 'util')) : opiniones),
+    filtrosActivos: (filtros) => this.chips(filtros),
+    quitarFiltro: (clave) => (clave === 'organismo' ? this.organismoCtrl : this.valoracionCtrl).reset(),
+    limpiarFiltros: () => {
+      this.organismoCtrl.reset();
+      this.valoracionCtrl.reset();
+    },
+    extras: ({ hayFiltros, filtros }) => this.textosDeVacio(hayFiltros, filtros.estado),
   });
 
-  /** Comentarios que el usuario expandió (por id de opinión). */
-  private readonly expandidos = new Set<number>();
-  /** Largo desde el cual el comentario no entra en las 2 líneas de la celda y ofrece "Ver comentario completo". */
-  private readonly largoColapsado = 90;
+  readonly vista$ = combineLatest([this.lista.vista$, this.facade.nombres$]).pipe(
+    map(([vista, nombres]) => ({
+      ...vista,
+      // Sin respuesta todavía, o si falló, no hay total que contar: "0 opiniones" sería falso.
+      contador: vista.cargando || vista.error ? '' : vista.total === 1 ? '1 opinión' : `${vista.total} opiniones`,
+      avisoNombres: avisoDeNombres(nombres),
+    })),
+  );
+
+  readonly columns: TableColumn<OpinionVM>[] = [
+    { key: 'valoracion', label: 'Valoración', width: '110px', hideOnMobile: true },
+    { key: 'comentario', label: 'Comentario' },
+    { key: 'tramite', label: 'Trámite', sortable: true, hideOnMobile: true },
+    { key: 'fecha', label: 'Recibida', sortable: true, width: '150px', hideOnMobile: true },
+    { key: 'acciones', label: 'Acciones', width: '140px' },
+  ];
+
+  /** Comentarios que se abrieron para leer enteros (por id de opinión). */
+  private readonly expandidos = new Set<string>();
 
   ngOnInit(): void {
-    this.tramiteIdFijo = this.route.snapshot.queryParamMap.get('tramiteId');
-
-    this.loadStats$.pipe(
-      switchMap(() => this.facade.getStats().pipe(
-        catchError(() => of(null as FeedbackStatsVM | null)),
-      )),
-      takeUntilDestroyed(this.destroyRef),
-    ).subscribe((stats) => {
-      this.stats = stats;
-      this.statsError = !stats;
-      this.statsCargando = false;
-      this.cdr.markForCheck();
-    });
-
-    this.cargarStats();
-
-    this.load$.pipe(
-      switchMap((filter) => this.facade.list(filter).pipe(
-        // Un error de carga se muestra como error (no como "no hay datos") y no corta el stream.
-        catchError(() => of(null as FeedbackPageVM | null)),
-      )),
-      takeUntilDestroyed(this.destroyRef),
-    ).subscribe((page) => {
-      if (page) {
-        this.registros = page.items;
-        this.totalItems = page.total;
-      } else {
-        this.registros = [];
-        this.error = true;
-      }
-      this.loading = false;
-      this.cdr.markForCheck();
-    });
-
-    this.loadData();
-
-    this.filterForm.valueChanges.pipe(
-      debounceTime(300),
-      distinctUntilChanged(),
-      takeUntilDestroyed(this.destroyRef),
-    ).subscribe(() => {
-      this.currentPage = 0;
-      this.loadData();
-    });
+    this.lista.cargar();
+    combineLatest([this.estado$, this.organismo$])
+      .pipe(skip(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.lista.cargar());
   }
 
-  loadData(): void {
-    this.loading = true;
-    this.error = false;
-    const v = this.filterForm.getRawValue();
+  cambiarBandeja(estado: string): void {
+    if (estado !== this.estado$.value) this.estado$.next(estado as EstadoDeOpinion);
+  }
 
-    this.load$.next({
-      page: this.currentPage + 1,
-      pageSize: this.pageSize,
-      search: v.search || undefined,
-      esUtil: v.esUtil !== '' && v.esUtil !== null ? v.esUtil : undefined,
-      fechaDesde: v.fechaDesde ? this.toISODate(v.fechaDesde) : undefined,
-      fechaHasta: v.fechaHasta ? this.toISODate(v.fechaHasta) : undefined,
-      tramiteId: this.tramiteIdFijo ?? undefined,
+  /** Lo que tenía el foco ("Reintentar", el botón de una fila) desaparece: pasa a la zona de resultados, donde va a aparecer la respuesta. */
+  reintentar(): void {
+    this.resultados?.nativeElement.focus();
+    this.lista.cargar();
+  }
+
+  /** El chip desaparece: el foco va al control de ese filtro. */
+  quitarFiltro(clave: string): void {
+    this.lista.quitar(clave);
+    this.enfocar(clave === 'search' ? '.list-search__input' : `#feedlist-${clave}`);
+  }
+
+  limpiarFiltros(): void {
+    this.lista.limpiar();
+    this.enfocar('.list-search__input');
+  }
+
+  accionPrincipal(opinion: OpinionVM): RowAction {
+    return this.accion(opinion, DECISIONES_DE[opinion.estado][0]);
+  }
+
+  otrasAcciones(opinion: OpinionVM): RowAction[] {
+    return DECISIONES_DE[opinion.estado].slice(1).map((decision) => this.accion(opinion, decision));
+  }
+
+  moderar(opinion: OpinionVM, decision: DecisionDeModeracion): void {
+    const indice = indiceDeFilaActiva(this.host);
+    let intentada = false;
+    let desactualizada = false;
+    confirmarBaja({
+      dialog: this.dialog,
+      snackBar: this.snackBar,
+      destroyRef: this.destroyRef,
+      confirmacion: {
+        ...confirmacionDeModerar(opinion, decision),
+        confirmAction: () => {
+          intentada = true;
+          return this.facade.moderar(opinion, decision);
+        },
+        errorDeAccion: (err) => {
+          desactualizada ||= esOpinionDesactualizada(err);
+          return errorDeModerar(err);
+        },
+      },
+      aviso: DECISIONES_UI[decision].aviso,
+      ocupado: this.lista.ocupar(opinion.id),
+      foco: { host: this.host },
+      alCancelar: () => {
+        if (desactualizada) {
+          this.facade.quitar(opinion.id);
+          enfocarTrasEliminar(this.host, indice, this.destroyRef);
+        } else if (intentada) {
+          // Canceló con el pedido en vuelo, o falló: el servidor pudo haberla moderado igual. La lista lo dice.
+          this.reintentar();
+        }
+      },
     });
-  }
-
-  cargarStats(): void {
-    this.statsCargando = true;
-    this.loadStats$.next();
-  }
-
-  onPageChange(event: TablePageEvent): void {
-    this.currentPage = event.pageIndex;
-    this.pageSize = event.pageSize;
-    this.loadData();
   }
 
   esLargo(comentario: string): boolean {
-    return comentario.length > this.largoColapsado;
+    return comentario.length > LARGO_COLAPSADO || comentario.split('\n').length > RENGLONES_COLAPSADO;
   }
 
-  estaExpandido(registro: FeedbackVM): boolean {
-    return this.expandidos.has(registro.id);
+  estaExpandido({ id }: OpinionVM): boolean {
+    return this.expandidos.has(id);
   }
 
-  alternarComentario(registro: FeedbackVM): void {
-    if (!this.expandidos.delete(registro.id)) this.expandidos.add(registro.id);
-    this.cdr.markForCheck();
+  alternarComentario({ id }: OpinionVM): void {
+    if (!this.expandidos.delete(id)) this.expandidos.add(id);
   }
 
-  clearFilters(): void {
-    this.filterForm.reset({ search: '', esUtil: '', fechaDesde: null, fechaHasta: null });
+  private accion(opinion: OpinionVM, decision: DecisionDeModeracion): RowAction {
+    const { label, icon } = DECISIONES_UI[decision];
+    return {
+      label,
+      icon,
+      danger: decision === 'rechazar',
+      rule: MODERAR_FEEDBACK_ACCESS,
+      ariaLabel: `${label} la opinión ${citaDe(opinion)}${datosDe(opinion)}`,
+      run: () => this.moderar(opinion, decision),
+    };
   }
 
-  hasFilters(): boolean {
-    const v = this.filterForm.getRawValue();
-    return !!(v.search || v.esUtil !== '' || v.fechaDesde || v.fechaHasta);
+  private enfocar(selector: string): void {
+    this.host.querySelector<HTMLElement>(selector)?.focus();
   }
 
-  /** Filtro real "Todas/Útil/No útil" (campo `esUtil`): reusa el mismo `filterForm` reactivo, sin llamadas nuevas. */
-  get valoracionActiva(): string {
-    const esUtil = this.filterForm.getRawValue().esUtil;
-    return esUtil === true ? 'util' : esUtil === false ? 'no-util' : 'todas';
+  /** La bandeja elegida no es un filtro que se pueda quitar: siempre hay una. */
+  private chips({ organismoId, valoracion, organismos }: FiltrosDeBandeja): FiltroActivo[] {
+    const chips: FiltroActivo[] = [];
+    if (organismoId) {
+      chips.push({ clave: 'organismo', etiqueta: `Organismo: ${organismos.find((o) => o.id === organismoId)?.nombre ?? 'elegido'}` });
+    }
+    if (valoracion) chips.push({ clave: 'valoracion', etiqueta: `Valoración: ${valoracion === 'util' ? 'Útil' : 'No útil'}` });
+    return chips;
   }
 
-  get valoracionTabs(): FilterTabOption[] {
-    const total = this.stats?.total ?? this.totalItems;
-    const noUtil = this.stats?.totalNoUtil ?? 0;
-    return [
-      { value: 'todas', label: 'Todas', count: total },
-      { value: 'util', label: 'Útil', count: Math.max(total - noUtil, 0) },
-      { value: 'no-util', label: 'No útil', count: noUtil },
-    ];
-  }
-
-  filtrarValoracion(value: string): void {
-    const esUtil = value === 'util' ? true : value === 'no-util' ? false : '';
-    this.filterForm.patchValue({ esUtil });
-  }
-
-  private toISODate(date: Date): string {
-    return date.toISOString().split('T')[0];
+  private textosDeVacio(hayFiltros: boolean, estado: EstadoDeOpinion): TextosDeVacio {
+    const bandeja = BANDEJAS.find((b) => b.estado === estado)!;
+    return hayFiltros
+      ? {
+        emptyTitle: 'Sin resultados',
+        emptyMessage: `Ninguna opinión de «${bandeja.nombre}» coincide con la búsqueda o los filtros.`,
+        emptyActionLabel: 'Limpiar filtros',
+      }
+      : { emptyTitle: bandeja.vacio, emptyMessage: bandeja.detalle, emptyActionLabel: '' };
   }
 }

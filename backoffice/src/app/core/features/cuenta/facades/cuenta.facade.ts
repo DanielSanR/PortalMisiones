@@ -19,7 +19,7 @@ import { SesionDeCuentaVM } from '../models/cuenta.vm';
  * de `core/services` (`.claude/rules/componentes-angular.md`).
  *
  * Excepción documentada: sesión en facades (`.claude/rules/arquitectura-capas.md`, caso 4). `AuthTokenService` se
- * consulta SOLO para `sesion$`: "Mi perfil" muestra la cuenta en curso y `pages/` no puede inyectar la sesión.
+ * usa SOLO para `sesion$` ("Mi perfil" muestra la cuenta en curso) y `cerrarSesion()`: `pages/` no puede inyectar la sesión.
  */
 @Injectable({ providedIn: 'root' })
 export class CuentaFacade {
@@ -46,7 +46,7 @@ export class CuentaFacade {
 
   /**
    * "Filas por página" en este momento (lectura síncrona): el tamaño inicial de las listas con paginado en servidor
-   * (auditoría, feedback), que no van sobre `ListaCliente`.
+   * (auditoría), que no van sobre `ListaCliente`.
    */
   get filasPorPagina(): FilasPorPagina {
     return this.preferencias.actual.filasPorPagina;
@@ -59,6 +59,11 @@ export class CuentaFacade {
     private cuenta: CuentaRepository,
     private auth: AuthTokenService,
   ) {}
+
+  /** Cierra la sesión en este navegador. La pantalla navega al login. */
+  cerrarSesion(): void {
+    this.auth.logout();
+  }
 
   /** Solicita el email de recuperación (el usuario debe existir y estar activo). */
   requestRecovery(mailTo: string): Observable<MessageDTO> {

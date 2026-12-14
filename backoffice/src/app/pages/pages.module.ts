@@ -4,22 +4,16 @@ import { AdminLayoutComponent } from '@shared/layouts/admin-layout/admin-layout.
 import { accessGuard, redirigirAlDialogo, validarDialogoDeLista } from '@core/guards';
 import { unsavedChangesGuard } from '@shared/guards/unsaved-changes.guard';
 import {
-  CREAR_ETIQUETA_ACCESS, CREAR_FICHA_ACCESS, EDITAR_USUARIO_ACCESS, ESCRIBIR_ROLES_PERMISOS_ACCESS, LEER_ROLES_PERMISOS_ACCESS,
+  CREAR_ETIQUETA_ACCESS, CREAR_FICHA_ACCESS, EDITAR_USUARIO_ACCESS, ESCRIBIR_ROLES_PERMISOS_ACCESS, LEER_AUDITORIA_ACCESS,
+  LEER_ROLES_PERMISOS_ACCESS, MODERAR_FEEDBACK_ACCESS,
 } from '@core/constants/policy-overrides.constants';
-import { UserRole } from '@core/enums/user-role.enum';
 
 const HOME = '/dashboard/home';
-
-// Roles canónicos, solo para las secciones que el backend sigue autorizando por ROL (escape):
-// `/api/role` y `/api/permission` (hasAnyRole SUPERADMIN/ADMIN_BACKOFFICE, §4.4/§4.5) y las secciones
-// sin backend real (Auditoría, Feedback). El resto va por permiso, igual que el nav.
-const SUPER = [UserRole.SUPERADMIN];
-const SUPER_AB_AO = [UserRole.SUPERADMIN, UserRole.ADMIN_BACKOFFICE, UserRole.ADMIN_ORGANIZATION];
 
 /**
  * Autorización de ruta vía `accessGuard` + `data.access` (AccessRule). Se gatea por **permiso** para
  * espejar el `@PreAuthorize hasAuthority(...)` del backend (§4.1/§5); las excepciones que el backend
- * autoriza por rol (Roles/Permisos) y las sin backend (Auditoría/Feedback) usan `requireRoles`. La
+ * autoriza por rol (Roles/Permisos/Auditoría) o por rol y permiso (Feedback) usan `requireRoles`. La
  * MISMA regla filtra el nav → nav y ruta nunca se desalinean. Usuarios: listar es lectura (READ_USER);
  * crear/editar exigen además lo que el form necesita: rol admin + (`READ_ORGANISM` o un organismo propio en la
  * sesión, que alcanza para asignarlo sin leer el catálogo) — ver
@@ -73,8 +67,8 @@ const routes: Routes = [
       { path: 'tipos-organismo/nuevo', canActivate: [accessGuard, redirigirAlDialogo('/dashboard/tipos-organismo/lista', 'nuevo')], children: [], data: { access: { permissions: ['CREATE_ORGANISM_TYPE'] }, redirectTo: HOME, breadcrumb: ['Tipos de Organismo', 'Nuevo tipo'] } },
       { path: 'tipos-organismo/editar/:id', canActivate: [accessGuard, redirigirAlDialogo('/dashboard/tipos-organismo/lista', 'editar')], children: [], data: { access: { permissions: ['UPDATE_ORGANISM_TYPE'] }, redirectTo: HOME, breadcrumb: ['Tipos de Organismo', 'Editar tipo'] } },
 
-      // Auditoría → sin backend real → escape por rol
-      { path: 'auditoria', loadComponent: () => import('./auditoria/list/auditoria-list.component').then(m => m.AuditoriaListComponent), canActivate: [accessGuard], data: { access: { requireRoles: SUPER }, redirectTo: HOME, breadcrumb: ['Auditoría'] } },
+      // Auditoría → el backend la autoriza por rol (hasRole SUPERADMIN)
+      { path: 'auditoria', loadComponent: () => import('./auditoria/list/auditoria-list.component').then(m => m.AuditoriaListComponent), canActivate: [accessGuard], data: { access: LEER_AUDITORIA_ACCESS, redirectTo: HOME, breadcrumb: ['Auditoría'] } },
 
       // Taxonomía → escrituras por permiso del catálogo (reads públicos; lista visible si tiene alguna escritura)
       { path: 'modalidades/lista', loadComponent: () => import('./modalidades/list/modalidades-list.component').then(m => m.ModalidadesListComponent), canActivate: [accessGuard, validarDialogoDeLista({ nuevo: 'CREATE_MODALITY', editar: 'UPDATE_MODALITY' })], runGuardsAndResolvers: 'paramsOrQueryParamsChange', data: { access: { permissions: ['CREATE_MODALITY', 'UPDATE_MODALITY', 'DELETE_MODALITY'] }, redirectTo: HOME, breadcrumb: ['Modalidades'] } },
@@ -95,8 +89,8 @@ const routes: Routes = [
       { path: 'eventos-de-vida/nuevo', canActivate: [accessGuard, redirigirAlDialogo('/dashboard/eventos-de-vida/lista', 'nuevo')], children: [], data: { access: { permissions: ['CREATE_LIFE_EVENT'] }, redirectTo: HOME, breadcrumb: ['Eventos de Vida', 'Nuevo evento'] } },
       { path: 'eventos-de-vida/editar/:id', canActivate: [accessGuard, redirigirAlDialogo('/dashboard/eventos-de-vida/lista', 'editar')], children: [], data: { access: { permissions: ['UPDATE_LIFE_EVENT'] }, redirectTo: HOME, breadcrumb: ['Eventos de Vida', 'Editar evento'] } },
 
-      // Feedback Ciudadano → sin backend real → escape por rol
-      { path: 'feedback', loadComponent: () => import('./feedback/list/feedback-list.component').then(m => m.FeedbackListComponent), canActivate: [accessGuard], data: { access: { requireRoles: SUPER_AB_AO }, redirectTo: HOME, breadcrumb: ['Feedback Ciudadano'] } },
+      // Feedback Ciudadano: bandeja de moderación (`/api/procedure-feedback`). El backend exige rol SA/AB y `MODERATE_FEEDBACK`.
+      { path: 'feedback', loadComponent: () => import('./feedback/list/feedback-list.component').then(m => m.FeedbackListComponent), canActivate: [accessGuard], data: { access: MODERAR_FEEDBACK_ACCESS, redirectTo: HOME, breadcrumb: ['Feedback Ciudadano'] } },
 
       // Usuarios: listar = READ_USER (SA/AB/AO). Crear = CREATE_USER + prerrequisitos del form; editar =
       // EDITAR_USUARIO_ACCESS (UPDATE_USER + rol admin + (READ_ORGANISM u organismo propio en la sesión)). Ver policy-overrides.constants.ts.

@@ -11,7 +11,8 @@
         <span class="ficha-paneles__total">{{ activos(estado.puntos) }} {{ activos(estado.puntos) === 1 ? 'activo' : 'activos' }}</span>
       }
       @if (estado.tipo === 'ok') {
-        <button type="button" mat-stroked-button color="primary" class="puntos-agregar" (click)="agregar()"
+        <button type="button" mat-stroked-button color="primary" class="puntos-agregar" [appUnavailable]="motivoBloqueo"
+                (click)="agregar()"
                 *appHasPermission="'CREATE_ATTENTION_POINT'">
           <i class="ph ph-map-pin-plus" aria-hidden="true"></i> Agregar punto de atención
         </button>
@@ -51,7 +52,8 @@
           }
         </span>
         @if (!cabecera) {
-          <button type="button" mat-stroked-button color="primary" class="puntos-barra__agregar" (click)="agregar()"
+          <button type="button" mat-stroked-button color="primary" class="puntos-barra__agregar" [appUnavailable]="motivoBloqueo"
+                  (click)="agregar()"
                   *appHasPermission="'CREATE_ATTENTION_POINT'">
             <i class="ph ph-map-pin-plus" aria-hidden="true"></i> Agregar punto de atención
           </button>
@@ -83,15 +85,10 @@
           <!-- Estado vacío centrado en el alto que sobra del panel (la ficha lo estira): ícono, título y una línea. -->
           <div class="state-panel puntos-vacio">
             <span class="state-panel__icon" aria-hidden="true"><i class="ph ph-map-pin"></i></span>
-            @if (estado.conInactivos) {
-              <p class="state-panel__title">Todavía no hay puntos de atención</p>
-              <p class="state-panel__text">Agregá dónde se hace el trámite en esta localidad.</p>
-            } @else {
-              <p class="state-panel__title">No hay puntos de atención activos</p>
-              <p class="state-panel__text">
-                Agregá dónde se hace el trámite en esta localidad. Si desactivaste alguno, lo ves con "Mostrar inactivos".
-              </p>
-            }
+            <p class="state-panel__title">
+              {{ estado.conInactivos ? 'Todavía no hay puntos de atención' : 'No hay puntos de atención activos' }}
+            </p>
+            <p class="state-panel__text">{{ textoVacio(estado.conInactivos) }}</p>
           </div>
         } @else {
           <ul class="puntos-lista">

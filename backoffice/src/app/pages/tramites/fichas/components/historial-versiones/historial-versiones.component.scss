@@ -1,0 +1,57 @@
+// Historial de versiones de una ficha: una fila por versión dentro de la tarjeta `.ficha-paneles` (global).
+
+@use 'shared-styles/mixins' as *;
+
+// Recibe el foco por código al reintentar; no es un control.
+.historial-versiones {
+  @include focus-ring;
+
+  &__mensaje {
+    @include inline-message;
+  }
+
+  &__lista {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__item {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--theme-space-xs) var(--theme-space-md);
+    padding: var(--theme-space-sm) 0;
+    border-bottom: 1px solid var(--theme-border-subtle);
+    font-size: var(--theme-font-size-sm);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  &__numero {
+    font-weight: var(--theme-font-weight-medium);
+    font-variant-numeric: tabular-nums;
+    color: var(--theme-text-primary);
+  }
+
+  &__estado {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--theme-space-xs);
+  }
+
+  &__fecha {
+    font-variant-numeric: tabular-nums;
+    color: var(--theme-text-secondary);
+  }
+
+  &__motivo {
+    grid-column: 1 / -1;
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    color: var(--theme-text-secondary);
+  }
+}

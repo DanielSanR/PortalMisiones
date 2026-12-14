@@ -24,7 +24,7 @@ function facadeCon(ds: UsuariosDataSource): UsuariosFacade {
   return TestBed.inject(UsuariosFacade);
 }
 
-/** Forma real de `GET /api/user` en staging (2026-11-03): sin rol ni asignaciones (G-13). */
+/** Forma de `GET /api/user` con todo lo opcional vacío; el rol lo pone cada caso. */
 function dto(parcial: Partial<UserResponseDTO> = {}): UserResponseDTO {
   return {
     id: 'u-1', email: 'ana@misiones.gob.ar', cuit: null, cuil: null, accountActive: true,

@@ -4,6 +4,9 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
+import { UserRole } from '@core/enums/user-role.enum';
+import { AuthUser } from '@core/models/auth.model';
+import { AuthTokenService } from '@core/services/auth-token.service';
 import { PuntoAtencionVM, PuntosAtencionFacade } from '@features/puntos-atencion';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import { RowAction, RowActionsComponent } from '@shared/components/row-actions';
@@ -554,5 +557,83 @@ describe('PuntosAtencionPanelComponent — con cabecera propia (detalle de la fi
     fixture.detectChanges();
     expect(el().querySelector('#ficha-puntos')).toBeNull();
     expect(el().querySelector('.puntos-barra__agregar')).not.toBeNull();
+  });
+});
+
+describe('PuntosAtencionPanelComponent — ficha desactivada (con las acciones de fila y los permisos reales)', () => {
+  const MOTIVO = 'La ficha está desactivada: no se le pueden agregar ni editar puntos de atención.';
+  let fixture: ComponentFixture<PuntosAtencionPanelComponent>;
+  let puntos: PuntoAtencionVM[];
+  let open: jasmine.Spy;
+
+  const el = (): HTMLElement => fixture.nativeElement;
+  const editar = (): HTMLButtonElement => el().querySelector<HTMLButtonElement>('[data-punto-id="p-1"] .row-action')!;
+  const agregar = (): HTMLButtonElement => el().querySelector<HTMLButtonElement>('.puntos-barra__agregar')!;
+
+  function montar(fichaActiva: boolean): void {
+    TestBed.configureTestingModule({
+      imports: [PuntosAtencionPanelComponent, NoopAnimationsModule],
+      providers: [{
+        provide: PuntosAtencionFacade,
+        useValue: {
+          fuenteSimulada: false, refrescar: () => undefined, cambios$: new BehaviorSubject<void>(undefined), getDeFicha: () => of(puntos),
+        },
+      }],
+    });
+    TestBed.inject(AuthTokenService).setUserData({
+      id: 'u-1', email: 'prueba@misiones.gob.ar', role: UserRole.ADMIN_ORGANIZATION, roles: [UserRole.ADMIN_ORGANIZATION],
+      permissions: ['READ_ATTENTION_POINT', 'CREATE_ATTENTION_POINT', 'UPDATE_ATTENTION_POINT', 'DELETE_ATTENTION_POINT'],
+    } as unknown as AuthUser);
+    fixture = TestBed.createComponent(PuntosAtencionPanelComponent);
+    open = spyOn(fixture.debugElement.injector.get(MatDialog), 'open').and.returnValue({ afterClosed: () => of(undefined) } as never);
+    fixture.componentRef.setInput('fichaId', 'f-1');
+    fixture.componentRef.setInput('fichaActiva', fichaActiva);
+    fixture.detectChanges();
+  }
+
+  beforeEach(() => { puntos = [punto('p-1')]; });
+  afterEach(() => TestBed.inject(AuthTokenService).clearTokens());
+
+  /** El formulario se baja en diferido: hay que darle tiempo a abrirse antes de afirmar que no se abrió. */
+  const esperarDialogo = (): Promise<void> => new Promise((listo) => setTimeout(listo, 100));
+
+  it('con la ficha activa "Editar" abre el diálogo', async () => {
+    montar(true);
+    expect(editar().getAttribute('aria-disabled')).not.toBe('true');
+    editar().click();
+    await esperarDialogo();
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('desactivada: "Agregar" y "Editar" quedan a la vista con `aria-disabled` y el clic no abre nada', async () => {
+    montar(false);
+    for (const boton of [agregar(), editar()]) {
+      expect(boton.getAttribute('aria-disabled')).toBe('true');
+      expect(boton.disabled).withContext('sigue siendo focusable').toBeFalse();
+      boton.click();
+    }
+    await esperarDialogo();
+    expect(open).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.accionEditar(punto('p-1')).disabledReason).toBe(MOTIVO);
+  });
+
+  it('desactivada: al desactivar un punto no promete que se puede reactivar', () => {
+    montar(false);
+    fixture.componentInstance.desactivar(punto('p-1'));
+    const mensaje = (open.calls.mostRecent().args[1] as { data: { message: string } }).data.message;
+    expect(mensaje).toContain('no vas a poder reactivarlo');
+    expect(mensaje).not.toContain('editalo');
+  });
+
+  it('sin puntos: con la ficha activa invita a agregar; desactivada dice por qué no se puede', () => {
+    puntos = [];
+    montar(true);
+    const vacio = (): string => el().querySelector('.puntos-vacio')!.textContent!;
+    expect(vacio()).toContain('Agregá dónde se hace el trámite');
+
+    fixture.componentRef.setInput('fichaActiva', false);
+    fixture.detectChanges();
+    expect(vacio()).toContain(MOTIVO);
+    expect(vacio()).not.toContain('Agregá');
   });
 });

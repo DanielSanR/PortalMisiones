@@ -20,7 +20,7 @@ const DATOS: FichaFormData = {
   ficha: null,
   adopcion: VIGENTE,
   localidades: [{ id: 'l-1', nombre: 'Posadas', departamentoNombre: 'Capital' }],
-  ocupadas: { localidadIds: ['l-1'], localidadIdsDesactivadas: ['l-1'], slugs: ['licencia-posadas'] },
+  ocupadas: { localidadIds: ['l-1'], slugs: ['licencia-posadas'] },
 };
 
 describe('trámite del organismo de una ficha nueva', () => {
@@ -112,7 +112,7 @@ describe('trámite del organismo de una ficha nueva', () => {
 
     it('lo leído del trámite anterior deja de valer, pero los catálogos y los slugs ocupados siguen', () => {
       expect(sinTramite(DATOS)).toEqual({
-        ...DATOS, adopcion: null, ocupadas: { localidadIds: [], localidadIdsDesactivadas: [], slugs: ['licencia-posadas'] },
+        ...DATOS, adopcion: null, ocupadas: { localidadIds: [], slugs: ['licencia-posadas'] },
       });
     });
 

@@ -24,19 +24,24 @@ import { CREAR_FICHA_ACCESS } from '@core/constants/policy-overrides.constants';
 import { ESTADOS_PUBLICACION, ETIQUETA_ESTADO_PUBLICACION } from '@core/models/estado-publicacion.model';
 import { ListaCliente, VistaDeLista, compararTexto } from '@shared/utils/lista-cliente';
 import { confirmarBaja } from '@shared/utils/confirmar-baja';
+import { enfocarTrasEliminar, indiceDeFilaActiva } from '@shared/utils/foco-lista';
 import {
   AccionWorkflow, EstadoFicha, FichaLocalVM, FichasLocalesFacade, ResolverAccionesWorkflow,
 } from '@features/fichas-locales';
 import {
   ACCIONES_UI, TEXTO_FUENTE_SIMULADA, confirmAccion, confirmDesactivar, nombreDeFicha, textoExito,
 } from '../ficha-textos';
+import { rechazarFicha } from '../ficha-rechazo-dialogo';
 import { FRAGMENTO_PUNTOS, RUTA_DETALLE_FICHA, RUTA_EDITAR_FICHA, RUTA_NUEVA_FICHA } from '../fichas.rutas';
 import { NO_DISPONIBLE } from '@core/constants/textos.constants';
 
 type Tab = 'todas' | 'revision';
 
-/** Orden del estado al ordenar la columna: el del workflow. */
-const ORDEN_ESTADO: Record<EstadoFicha, number> = { BORRADOR: 0, EN_REVISION: 1, PUBLICADO: 2, DESPUBLICADO: 3 };
+/** Orden del estado al ordenar la columna: el del workflow; uno que el front no conoce va al final. */
+function ordenDeEstado(estado: EstadoFicha): number {
+  const orden = ESTADOS_PUBLICACION.indexOf(estado);
+  return orden < 0 ? ESTADOS_PUBLICACION.length : orden;
+}
 
 interface Opcion {
   id: string;
@@ -287,19 +292,28 @@ export class FichasListComponent implements OnInit {
   }
 
   onAccion(ficha: FichaLocalVM, accion: AccionWorkflow): void {
+    if (accion === 'rechazar') {
+      const indice = indiceDeFilaActiva(this.host);
+      void rechazarFicha({
+        dialog: this.dialog, snackBar: this.snackBar, destroyRef: this.destroyRef, fuenteSimulada: this.fuenteSimulada,
+        ficha, rechazar: (motivo) => this.facade.rechazar(ficha.id, motivo),
+        alRechazar: () => enfocarTrasEliminar(this.host, indice, this.destroyRef),
+      });
+      return;
+    }
     this.confirmar(ficha, confirmAccion(ficha, accion, () => this.facade.ejecutar(ficha.id, accion)), ACCIONES_UI[accion].exito);
   }
 
   onDesactivar(ficha: FichaLocalVM): void {
-    // La ficha desactivada sale de la lista (o, con "Mostrar desactivadas", pierde "Desactivar"): el foco va a la fila que ocupa su lugar.
-    this.confirmar(ficha, confirmDesactivar(ficha, () => this.facade.desactivar(ficha.id)), 'Ficha desactivada', true);
+    this.confirmar(ficha, confirmDesactivar(ficha, () => this.facade.desactivar(ficha.id)), 'Ficha desactivada');
   }
 
   /**
-   * Confirma, ejecuta con la fila bloqueada y avisa. En una transición de workflow la fila no desaparece y el foco
-   * vuelve solo a quien abrió el menú; `filaSale` lo lleva a la fila que queda en su lugar.
+   * Confirma, ejecuta con la fila bloqueada y avisa. El foco va a la fila que queda en esa posición (o al buscador, si
+   * no queda ninguna): en la bandeja, filtrando por estado o al desactivar, la ficha sale de la lista; y si sigue, el
+   * menú que abrió el diálogo estaba bloqueado al cerrarse y Material no puede devolverle el foco.
    */
-  private confirmar(ficha: FichaLocalVM, confirmacion: ConfirmDialogData, exito: string, filaSale = false): void {
+  private confirmar(ficha: FichaLocalVM, confirmacion: ConfirmDialogData, exito: string): void {
     confirmarBaja({
       dialog: this.dialog,
       snackBar: this.snackBar,
@@ -307,7 +321,7 @@ export class FichasListComponent implements OnInit {
       confirmacion,
       aviso: textoExito(exito, this.fuenteSimulada),
       ocupado: this.lista.ocupar(ficha.id),
-      ...(filaSale ? { foco: { host: this.host } } : {}),
+      foco: { host: this.host },
     });
   }
 
@@ -324,7 +338,7 @@ export class FichasListComponent implements OnInit {
     if (hayFichas && tab === 'revision') {
       return {
         emptyTitle: 'No hay fichas en revisión',
-        emptyMessage: 'Cuando alguien envíe una ficha a revisión, va a aparecer acá para publicarla.',
+        emptyMessage: 'Cuando alguien envíe una ficha a revisión, va a aparecer acá para publicarla o rechazarla.',
         emptyAccion: null, emptyActionLabel: '', emptyActionIcon: 'x',
       };
     }
@@ -339,7 +353,7 @@ export class FichasListComponent implements OnInit {
     switch (key) {
       case 'tramite': return compararTexto(a.plantillaTitulo ?? a.slug, b.plantillaTitulo ?? b.slug);
       case 'localidad': return compararTexto(a.localidadNombre, b.localidadNombre);
-      case 'estado': return ORDEN_ESTADO[a.estado] - ORDEN_ESTADO[b.estado];
+      case 'estado': return ordenDeEstado(a.estado) - ordenDeEstado(b.estado);
       case 'version': return a.version - b.version;
       default: return 0;
     }

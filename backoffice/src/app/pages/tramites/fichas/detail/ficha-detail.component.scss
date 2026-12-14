@@ -4,6 +4,8 @@
 // globales (shared-styles/_components.scss). Acá solo lo propio: el bloque "Publicación", el slug y la URL.
 // ==========================================================================
 
+@use 'shared-styles/mixins' as *;
+
 .fichadet {
   display: flex;
   flex-direction: column;
@@ -36,6 +38,17 @@
   font-family: var(--theme-font-mono);
   font-size: var(--theme-font-small-size);
   overflow-wrap: anywhere;
+}
+
+// Motivo del rechazo (`.form-aviso`): la separación la da `.fichadet`, y el texto conserva sus saltos de línea.
+.fichadet-rechazo {
+  margin-bottom: 0;
+  @include focus-ring;
+
+  &__motivo {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
 }
 
 // La URL del trámite es el dato principal del campo: tamaño de cuerpo, no de enlace chico.

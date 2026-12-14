@@ -1,18 +1,23 @@
 import { Inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { FEEDBACK_DS, FeedbackDataSource } from '../datasources/feedback.datasource';
-import { FeedbackFilterVM, FeedbackPageVM, FeedbackStatsVM } from '../models/feedback.vm';
+import { DecisionDeModeracion, FiltrosDeOpiniones, Opinion } from '../models/feedback.vm';
 
-/** Repositorio de Feedback Ciudadano. Inyecta el DataSource vía token. */
+/** Repositorio del feedback ciudadano. Inyecta el DataSource vía token. */
 @Injectable({ providedIn: 'root' })
 export class FeedbackRepository {
   constructor(@Inject(FEEDBACK_DS) private ds: FeedbackDataSource) {}
 
-  list(filter: FeedbackFilterVM): Observable<FeedbackPageVM> {
-    return this.ds.list(filter);
+  /** Capacidad de la fuente: ver `FeedbackDataSource.fuenteSimulada`. */
+  get fuenteSimulada(): boolean {
+    return this.ds.fuenteSimulada;
   }
 
-  getStats(): Observable<FeedbackStatsVM> {
-    return this.ds.getStats();
+  list(filtros: FiltrosDeOpiniones): Observable<Opinion[]> {
+    return this.ds.list(filtros);
+  }
+
+  moderar(id: string, decision: DecisionDeModeracion): Observable<Opinion> {
+    return this.ds.moderar(id, decision);
   }
 }

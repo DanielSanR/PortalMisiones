@@ -37,6 +37,7 @@ import { provideAdopcionesFeature } from './core/features/adopciones/adopciones.
 import { provideFichasLocalesFeature } from './core/features/fichas-locales/fichas-locales.providers';
 import { providePuntosAtencionFeature } from './core/features/puntos-atencion/puntos-atencion.providers';
 import { provideDashboardFeature } from './core/features/dashboard/dashboard.providers';
+import { provideAnaliticaFeature } from './core/features/analitica/analitica.providers';
 import { provideAuditoriaFeature } from './core/features/auditoria/auditoria.providers';
 import { provideFeedbackFeature } from './core/features/feedback/feedback.providers';
 
@@ -75,6 +76,7 @@ export const appConfig: ApplicationConfig = {
     ...provideFichasLocalesFeature(),
     ...providePuntosAtencionFeature(),
     ...provideDashboardFeature(),
+    ...provideAnaliticaFeature(),
     ...provideAuditoriaFeature(),
     ...provideFeedbackFeature(),
   ],

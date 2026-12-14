@@ -113,14 +113,15 @@
   </div>
 
   <!-- Paginador propio del design system (Kitchen Sink §05): rango a la izquierda,
-       carets y chips numerados a la derecha. Sin selector de tamaño de página. -->
+       carets y chips numerados a la derecha. Sin selector de tamaño de página. En la primera y la última los
+       carets van con `aria-disabled` y no `disabled`: conservan el foco de quien llegó con el teclado. -->
   <nav class="shared-table__paginador" *ngIf="paginated && showTable && !showSkeleton"
     aria-label="Paginación de la tabla">
     <span class="shared-table__paginador-rango" aria-live="polite" aria-atomic="true">{{ rangoTexto }}</span>
 
     <div class="shared-table__paginador-controles">
       <button type="button" class="shared-table__pagina shared-table__pagina--nav"
-        [disabled]="pageIndex <= 0" (click)="irAPagina(pageIndex - 1)" aria-label="Página anterior">
+        [attr.aria-disabled]="pageIndex <= 0 ? true : null" (click)="irAPagina(pageIndex - 1)" aria-label="Página anterior">
         <i class="ph ph-caret-left" aria-hidden="true"></i>
       </button>
 
@@ -134,7 +135,7 @@
       </ng-container>
 
       <button type="button" class="shared-table__pagina shared-table__pagina--nav"
-        [disabled]="pageIndex >= ultimaPagina" (click)="irAPagina(pageIndex + 1)" aria-label="Página siguiente">
+        [attr.aria-disabled]="pageIndex >= ultimaPagina ? true : null" (click)="irAPagina(pageIndex + 1)" aria-label="Página siguiente">
         <i class="ph ph-caret-right" aria-hidden="true"></i>
       </button>
     </div>

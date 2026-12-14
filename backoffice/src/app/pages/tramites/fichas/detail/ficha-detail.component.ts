@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, ViewChild, inject } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { BehaviorSubject, Observable, combineLatest, distinctUntilChanged, map, of, shareReplay, switchMap, tap } from 'rxjs';
+import { BehaviorSubject, Observable, combineLatest, distinctUntilChanged, filter, map, of, shareReplay, switchMap, take, tap } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -14,15 +14,18 @@ import { EstadoBadgeComponent } from '@shared/components/estado-badge/estado-bad
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import { PageActionsDirective } from '@shared/directives/page-actions.directive';
 import { UnavailableDirective } from '@shared/directives/unavailable.directive';
-import { AccionWorkflow, EstadoFicha, FichaLocalVM, FichasLocalesFacade } from '@features/fichas-locales';
+import { AccionWorkflow, FichaLocalVM, FichasLocalesFacade } from '@features/fichas-locales';
 import { RUTA_DETALLE_ADOPCION } from '@pages/tramites/adopciones/adopciones.rutas';
 import {
-  ACCIONES_UI, AccionUI, MOTIVO_NO_VIGENTE, QUIEN_PUBLICA, TEXTO_FUENTE_SIMULADA, confirmAccion, confirmDesactivar, textoExito,
+  ACCIONES_UI, AccionUI, MOTIVO_NO_VIGENTE, TEXTO_FUENTE_SIMULADA, avisoDeDesactivada, ayudaDeEstado, confirmAccion,
+  confirmDesactivar, confirmDespublicarInactiva, esPublicadaInactiva, textoExito,
 } from '../ficha-textos';
 import {
   TEXTOS_FICHA_ERROR_CARGA, TEXTOS_FICHA_INEXISTENTE, TEXTO_FICHA_SIN_CONTENIDO, esFichaInexistente,
 } from '../ficha-save-error';
+import { rechazarFicha } from '../ficha-rechazo-dialogo';
 import { FRAGMENTO_PUNTOS, RUTA_EDITAR_FICHA, RUTA_LISTA_FICHAS } from '../fichas.rutas';
+import { HistorialVersionesComponent } from '../components/historial-versiones/historial-versiones.component';
 import { PuntosAtencionPanelComponent } from '../components/puntos-atencion-panel/puntos-atencion-panel.component';
 import { MembreteComponent } from '@shared/components/membrete/membrete.component';
 import { NO_DISPONIBLE } from '@core/constants/textos.constants';
@@ -36,21 +39,13 @@ interface AccionVista {
   primaria: boolean;
 }
 
-/** Qué significa cada estado y cuál es el próximo paso. */
-const AYUDA_ESTADO: Record<EstadoFicha, string> = {
-  BORRADOR: `No se ve en el portal. Cuando esté lista, enviala a revisión: la publica ${QUIEN_PUBLICA}.`,
-  EN_REVISION: `No se ve en el portal todavía. Espera que ${QUIEN_PUBLICA} la publique.`,
-  PUBLICADO: 'Se ve en el portal. Lo que edites se publica al guardar.',
-  DESPUBLICADO: 'No se ve en el portal. Se puede republicar sin pasar por revisión.',
-};
-
 /**
  * Detalle de una ficha por localidad, en el mismo lenguaje que su formulario: membrete + una tarjeta de dos
  * paneles (datos | puntos de atención) en modo lectura. Muestra los datos, requisitos y costos, el workflow de
  * publicación (botones según estado y permiso, nunca rol: D-3), "Desactivar" (en el membrete, como Plantilla),
  * "Vista previa pública" (solo `PUBLICADO`, activa y con el trámite del organismo vigente: es lo que exige la API
  * pública; si no está vigente se dice por qué no hay vista previa) y el panel de puntos de atención (componente hijo con su propio
- * facade, con cabecera propia). Con `#puntos-atencion` el foco va al título de ese panel. El resumen de
+ * facade, con cabecera propia). Una rechazada muestra el motivo arriba; debajo de la tarjeta, el historial de versiones. Con `#puntos-atencion` el foco va al título de ese panel. El resumen de
  * feedback se oculta hasta que exista la API (P-7).
  *
  * COMPATIBILIDAD TEMPORAL: si el servidor entrega la ficha sin su contenido (`sinContenido`, backend anterior a
@@ -62,7 +57,7 @@ const AYUDA_ESTADO: Record<EstadoFicha, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AsyncPipe, RouterLink, MatButtonModule, MatSnackBarModule, EstadoBadgeComponent, EstadoCargaComponent, HasPermissionDirective,
-    PageActionsDirective, PuntosAtencionPanelComponent, UnavailableDirective, MembreteComponent,
+    PageActionsDirective, PuntosAtencionPanelComponent, HistorialVersionesComponent, UnavailableDirective, MembreteComponent,
   ],
   templateUrl: './ficha-detail.component.html',
   styleUrl: './ficha-detail.component.scss',
@@ -74,6 +69,11 @@ export class FichaDetailComponent {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
+
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  @ViewChild(MembreteComponent) private membrete?: MembreteComponent;
 
   readonly noDisponible = NO_DISPONIBLE;
   readonly textosInexistente = TEXTOS_FICHA_INEXISTENTE;
@@ -138,16 +138,10 @@ export class FichaDetailComponent {
     }),
   );
 
-  /**
-   * Qué significa el estado de la ficha. Una PUBLICADA cuyo trámite del organismo no está vigente NO se ve en el
-   * portal (la API pública exige la adopción vigente): decir "Se ve en el portal" sería falso.
-   */
-  ayuda(ficha: FichaLocalVM): string {
-    if (ficha.estado === 'PUBLICADO' && ficha.activa && ficha.adopcionNoVigente) {
-      return `Está publicada, pero hoy no se ve en el portal: el trámite del organismo ${MOTIVO_NO_VIGENTE[ficha.adopcionNoVigente]}.`;
-    }
-    return AYUDA_ESTADO[ficha.estado];
-  }
+  /** Qué significa el estado de la ficha y qué sigue. */
+  readonly ayuda = ayudaDeEstado;
+  readonly avisoDesactivada = avisoDeDesactivada;
+  readonly publicadaInactiva = esPublicadaInactiva;
 
   /** Dirección pública de la ficha publicada (`null` si la fuente no tiene: mock). */
   urlPublica(ficha: FichaLocalVM): string | null {
@@ -163,20 +157,60 @@ export class FichaDetailComponent {
   }
 
   ejecutar(ficha: FichaLocalVM, accion: AccionWorkflow): void {
+    if (accion === 'rechazar') {
+      this.rechazar(ficha);
+      return;
+    }
     let resultado: FichaLocalVM | null = null;
     let fallo = false;
     const data = confirmAccion(ficha, accion, () => this.facade.ejecutar(ficha.id, accion).pipe(
       tap({ next: (actualizada) => { resultado = actualizada; }, error: () => { fallo = true; } }),
     ));
-    this.confirmar(data, ACCIONES_UI[accion].exito, () => this.fuente$.next(resultado), () => {
+    this.confirmar(data, ACCIONES_UI[accion].exito, () => this.mostrar(resultado), () => {
       // Canceló después de un error: la ficha pudo cambiar (o quedar a mitad de un atajo de dos pasos).
-      if (fallo) this.fuente$.next(null);
+      if (fallo) this.mostrar(null);
+    });
+  }
+
+  private rechazar(ficha: FichaLocalVM): void {
+    void rechazarFicha({
+      dialog: this.dialog, snackBar: this.snackBar, destroyRef: this.destroyRef, fuenteSimulada: this.fuenteSimulada,
+      ficha, rechazar: (motivo) => this.facade.rechazar(ficha.id, motivo),
+      alRechazar: (rechazada) => {
+        this.fuente$.next(rechazada);
+        // El botón que abrió el diálogo ya no está: el foco va al motivo, que es lo que cambió (WCAG 2.4.3).
+        this.cdr.detectChanges();
+        this.host.nativeElement.querySelector<HTMLElement>('[data-aviso="rechazada"]')?.focus();
+      },
+      alDesistirTrasFallo: () => this.mostrar(null),
     });
   }
 
   desactivar(ficha: FichaLocalVM): void {
     // Se relee: el backend decide el estado final (despublica si estaba publicada).
-    this.confirmar(confirmDesactivar(ficha, () => this.facade.desactivar(ficha.id)), 'Ficha desactivada', () => this.fuente$.next(null));
+    this.confirmar(confirmDesactivar(ficha, () => this.facade.desactivar(ficha.id)), 'Ficha desactivada', () => this.mostrar(null));
+  }
+
+  /** Publicada pero desactivada: el workflow no la puede despublicar (409 `4077`); el `DELETE` sí. */
+  despublicarInactiva(ficha: FichaLocalVM): void {
+    this.confirmar(
+      confirmDespublicarInactiva(ficha, () => this.facade.desactivar(ficha.id)), ACCIONES_UI.despublicar.exito, () => this.mostrar(null),
+    );
+  }
+
+  /**
+   * Muestra la ficha que dejó una acción (`null` = releerla) y, cuando está dibujada, lleva el foco a su título: el
+   * botón que abrió el diálogo ya no está y el foco caería en `body` (WCAG 2.4.3). Si la relectura falla, a "Reintentar".
+   */
+  private mostrar(ficha: FichaLocalVM | null): void {
+    this.fuente$.next(ficha);
+    this.estado$
+      .pipe(filter((estado) => estado.tipo !== 'cargando'), take(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.cdr.detectChanges();
+        if (this.membrete) this.membrete.enfocarTitulo();
+        else this.host.nativeElement.querySelector<HTMLElement>('.load-state button')?.focus();
+      });
   }
 
   private confirmar(confirmacion: ConfirmDialogData, exito: string, alConfirmar: () => void, alCancelar?: () => void): void {

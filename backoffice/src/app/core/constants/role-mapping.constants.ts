@@ -1,5 +1,6 @@
 import { UserRole } from '../enums/user-role.enum';
 import { AccessRule } from '../models/access-rule.model';
+import { LEER_AUDITORIA_ACCESS, MODERAR_FEEDBACK_ACCESS } from './policy-overrides.constants';
 
 /**
  * Ítem de nav. La visibilidad se decide por `rule` (`AccessRule`), evaluada con `evaluateAccess` — la
@@ -8,8 +9,8 @@ import { AccessRule } from '../models/access-rule.model';
  * El backend autoriza casi todo por **PERMISO** (`@PreAuthorize hasAuthority('<código>')`, §4.1/§5), por
  * eso el gating primario es por `permissions` (espeja el permiso que exige cada endpoint del módulo).
  * Excepciones que siguen por ROL en el backend → `requireRoles`: `/api/role` y `/api/permission`
- * (`hasAnyRole(SUPERADMIN, ADMIN_BACKOFFICE)`, §4.4/§4.5) y las secciones sin backend real
- * (Auditoría, Feedback). Sin `rule` = visible para cualquier autenticado.
+ * (`hasAnyRole(SUPERADMIN, ADMIN_BACKOFFICE)`, §4.4/§4.5) y `/api/audit` (`hasRole(SUPERADMIN)`).
+ * `/api/procedure-feedback` exige las dos cosas: rol y permiso. Sin `rule` = visible para cualquier autenticado.
  */
 export interface NavItem {
   label: string;
@@ -26,9 +27,7 @@ export interface NavGroup {
 }
 
 // Roles canónicos, solo para las secciones que el backend sigue autorizando por ROL (escape).
-const SUPER = [UserRole.SUPERADMIN];
 const SUPER_AB = [UserRole.SUPERADMIN, UserRole.ADMIN_BACKOFFICE];
-const SUPER_AB_AO = [UserRole.SUPERADMIN, UserRole.ADMIN_BACKOFFICE, UserRole.ADMIN_ORGANIZATION];
 
 /**
  * Nav agrupado en secciones colapsables (diseño Claude Design, `screens-spec.md` §2/§3.1). La
@@ -72,15 +71,15 @@ export const NAV_GROUPS: NavGroup[] = [
       // Roles y Permisos: el backend los autoriza por ROL (hasAnyRole SUPERADMIN/ADMIN_BACKOFFICE) → escape.
       { label: 'Roles', icon: 'shield-star', route: '/dashboard/roles/lista', rule: { requireRoles: SUPER_AB } },
       { label: 'Permisos', icon: 'key', route: '/dashboard/permisos/lista', rule: { requireRoles: SUPER_AB } },
-      // Auditoría: sin backend real → escape por rol.
-      { label: 'Auditoría', icon: 'clock-counter-clockwise', route: '/dashboard/auditoria', rule: { requireRoles: SUPER } },
+      // Auditoría: el backend la autoriza por ROL (hasRole SUPERADMIN) → escape.
+      { label: 'Auditoría', icon: 'clock-counter-clockwise', route: '/dashboard/auditoria', rule: LEER_AUDITORIA_ACCESS },
     ],
   },
   {
     label: 'Análisis',
     items: [
-      // Feedback: sin backend real → escape por rol.
-      { label: 'Feedback Ciudadano', icon: 'chats-circle', route: '/dashboard/feedback', rule: { requireRoles: SUPER_AB_AO } },
+      // Feedback: el backend exige rol (SUPERADMIN o ADMIN_BACKOFFICE) y `MODERATE_FEEDBACK`.
+      { label: 'Feedback Ciudadano', icon: 'chats-circle', route: '/dashboard/feedback', rule: MODERAR_FEEDBACK_ACCESS },
       // NOTA: "Reportes" se quitó del nav porque todavía no existe la pantalla/ruta (era un link muerto).
       // Vuelve cuando se implemente `/dashboard/reportes` (gatear por `{ permissions: ['VIEW_ANALYTICS'] }`).
     ],

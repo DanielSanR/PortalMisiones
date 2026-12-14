@@ -2,7 +2,6 @@ import { Observable, defer, map, startWith } from 'rxjs';
 import { NO_DISPONIBLE } from '@core/constants/textos.constants';
 import {
   FichaAdopcionResumen, FichaBase, FichaFormData, FichaLocalFormValue, FichaLocalVM, MAX_SLUG, localidadOcupada,
-  localidadOcupadaPorDesactivada,
 } from '@features/fichas-locales';
 import { RUTA_DETALLE_ADOPCION, RUTA_LISTA_ADOPCIONES } from '@pages/tramites/adopciones/adopciones.rutas';
 import { QUIEN_PUBLICA, TEXTO_FUENTE_SIMULADA } from '../ficha-textos';
@@ -151,14 +150,9 @@ export abstract class FichaFormEstado implements ContextoDeValidacion {
   /** Ayuda del pie, coherente con el botón. */
   get ayudaDelPie(): string { return ayudaDelPie(this.isEdit, this.seDespublicaAlGuardar, this.sinCambios); }
 
-  /** ¿La localidad ya tiene una ficha (activa o desactivada) en esta adopción? (para deshabilitar la opción). */
+  /** ¿La localidad ya tiene una ficha activa en esta adopción? (para deshabilitar la opción en un alta activa). */
   ocupada(localidadId: string): boolean {
-    return !!this.datos && localidadOcupada(localidadId, this.datos.ocupadas);
-  }
-
-  /** ¿La ficha que ocupa la localidad está desactivada? Entonces no se crea otra: se reactiva esa. */
-  ocupadaPorDesactivada(localidadId: string): boolean {
-    return !!this.datos && localidadOcupadaPorDesactivada(localidadId, this.datos.ocupadas);
+    return !!this.datos && this.form.controls.activa.value && localidadOcupada(localidadId, this.datos.ocupadas);
   }
 
   campoInvalido(nombre: CampoConResumen): boolean {
@@ -178,6 +172,15 @@ export abstract class FichaFormEstado implements ContextoDeValidacion {
     slug.markAsDirty();
     slug.markAsTouched();
     this.slugManual = this.isEdit;
+  }
+
+  /**
+   * Cambió "Ficha activa": la localidad y el slug solo chocan con otra ficha si esta queda activa. Al activarla, un slug
+   * que ya está en uso se muestra de entrada: es lo que hay que cambiar para poder guardar.
+   */
+  protected alCambiarActiva(): void {
+    revalidar(this.form, 'localidadId', 'slug');
+    if (this.form.controls.slug.hasError('slugRepetido')) this.form.controls.slug.markAsTouched();
   }
 
   /** La localidad cambió: mientras el slug no se haya tocado a mano, la sigue. */

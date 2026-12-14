@@ -6,7 +6,7 @@ import { DashboardRepository } from '../repositories/dashboard.repository';
 import { DashboardHomeVM } from '../models/dashboard.vm';
 
 /**
- * Facade del Home (feature bloqueada por backend; corre en mock). Expone Observables
+ * Facade de los datos del Home que todavía no tienen endpoint (corre en mock; los demás, en `@features/analitica`). Expone Observables
  * (async pipe; NO signals). Depende solo del repositorio.
  *
  * Excepción documentada: sesión en facades (`.claude/rules/arquitectura-capas.md`). `AuthTokenService` se consulta
@@ -29,7 +29,7 @@ export class DashboardFacade {
     private auth: AuthTokenService,
   ) {}
 
-  /** Datos de todos los widgets del Home en una sola carga. */
+  /** Todos los datos de ejemplo del Home, en una sola carga. */
   loadHome(): Observable<DashboardHomeVM> {
     return this.dashboard.getHome();
   }

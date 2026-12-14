@@ -18,9 +18,9 @@ export class OrganismosHttpDataSource extends OrganismosDataSource {
     super();
   }
 
-  list(): Observable<OrganismoVM[]> {
+  list(opciones?: { avisaLaPantalla: boolean }): Observable<OrganismoVM[]> {
     return this.http
-      .get<ResponseDTO<OrganismResponseDTO[]>>(this.apiUrl)
+      .get<ResponseDTO<OrganismResponseDTO[]>>(this.apiUrl, opciones?.avisaLaPantalla ? sinDialogoGlobal() : {})
       .pipe(map((res) => res.data.map(toOrganismoVM)));
   }
 

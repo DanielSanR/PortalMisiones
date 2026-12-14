@@ -6,7 +6,7 @@ import { finalize } from 'rxjs';
 import { ConfirmDialogData } from '../components/confirm-dialog/confirm-dialog.component';
 import { abrirConfirmacion } from './abrir-confirmacion';
 import { avisarExito } from './avisos';
-import { enfocarTrasEliminar, indiceDeFilaActiva } from './foco-lista';
+import { controlDeOrigen, devolverFoco, enfocarTrasEliminar, indiceDeFilaActiva } from './foco-lista';
 
 export interface ConfirmarBajaConfig {
   dialog: MatDialog;
@@ -23,7 +23,7 @@ export interface ConfirmarBajaConfig {
   ocupado?: (ocupado: boolean) => void;
   /**
    * La fila desaparece de una lista: al terminar, el foco va a la fila que ocupa su lugar (o al buscador
-   * si la lista quedó vacía). `host` es el elemento de la pantalla; `selectorFila`, si no es `app-shared-table`.
+   * si la lista quedó vacía). Sin esto, la fila sigue y el foco vuelve al control que abrió la confirmación. `host` es el elemento de la pantalla; `selectorFila`, si no es `app-shared-table`.
    */
   foco?: { host: HTMLElement; selectorFila?: string };
   /** Después del aviso: navegar, releer el detalle, etc. */
@@ -53,6 +53,7 @@ export function confirmarBaja(config: ConfirmarBajaConfig): void {
   const { dialog, snackBar, destroyRef, confirmacion, aviso, ocupado, foco } = config;
   // Foco tras la baja: la fila (y el botón que abrió el diálogo) desaparece; la posición se captura antes de abrirlo.
   const indice = foco ? indiceDeFilaActiva(foco.host, foco.selectorFila) : -1;
+  const origen = controlDeOrigen();
   const accion = confirmacion.confirmAction;
 
   abrirConfirmacion(dialog, {
@@ -78,6 +79,7 @@ export function confirmarBaja(config: ConfirmarBajaConfig): void {
         return;
       }
       if (foco) enfocarTrasEliminar(foco.host, indice, destroyRef, foco.selectorFila);
+      else if (ocupado) devolverFoco(origen, destroyRef);
       if (aviso) avisarExito(snackBar, aviso);
       config.alConfirmar?.();
     });

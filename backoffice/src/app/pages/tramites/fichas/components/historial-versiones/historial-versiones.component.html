@@ -1,0 +1,54 @@
+<div class="ficha-paneles ficha-paneles--lectura">
+  <section class="ficha-paneles__panel" aria-labelledby="historial-versiones-titulo">
+    @if (estado$ | async; as estado) {
+      <header class="ficha-paneles__cabecera">
+        <div class="ficha-paneles__encabezado">
+          <h3 class="ficha-paneles__titulo" id="historial-versiones-titulo">Historial de versiones</h3>
+          <p class="ficha-paneles__subtitulo">Cada cambio de los datos o del estado queda registrado, del más nuevo al más viejo.</p>
+        </div>
+        @if (estado.tipo === 'ok' && estado.valor.length) {
+          <span class="ficha-paneles__total">{{ estado.valor.length }} {{ estado.valor.length === 1 ? 'versión' : 'versiones' }}</span>
+        }
+      </header>
+
+      <div #cuerpo class="ficha-paneles__cuerpo historial-versiones" tabindex="-1" role="group" aria-labelledby="historial-versiones-titulo">
+        @if (estado.tipo === 'cargando') {
+          <p class="historial-versiones__mensaje" role="status">
+            <i class="ph ph-spinner-gap spin" aria-hidden="true"></i> Cargando el historial…
+          </p>
+        } @else if (estado.tipo === 'error') {
+          <div class="historial-versiones__mensaje historial-versiones__mensaje--error" role="alert">
+            <i class="ph ph-cloud-slash" aria-hidden="true"></i>
+            <span>No pudimos cargar el historial. Revisá tu conexión e intentá de nuevo.</span>
+            <button type="button" mat-button color="primary" (click)="reintentar()">
+              <i class="ph ph-arrow-clockwise" aria-hidden="true"></i> Reintentar
+            </button>
+          </div>
+        } @else if (!estado.valor.length) {
+          <p class="historial-versiones__mensaje">Todavía no hay versiones registradas.</p>
+        } @else {
+          <ol class="historial-versiones__lista">
+            @for (version of estado.valor; track version.id) {
+              <li class="historial-versiones__item" [attr.data-version]="version.numero">
+                <span class="historial-versiones__numero">Versión {{ version.numero }}</span>
+                <span class="historial-versiones__estado">
+                  <app-estado-badge [estado]="version.estado"></app-estado-badge>
+                  @if (!version.activa) {
+                    <span class="pill pill--inactive">
+                      <span class="pill__dot" aria-hidden="true"></span>
+                      <span class="pill__label">Desactivada</span>
+                    </span>
+                  }
+                </span>
+                <span class="historial-versiones__fecha">{{ (version.fecha | date:'dd/MM/yyyy HH:mm') ?? 'Sin fecha' }}</span>
+                @if (version.motivoRechazo) {
+                  <p class="historial-versiones__motivo"><strong>Motivo:</strong> {{ version.motivoRechazo }}</p>
+                }
+              </li>
+            }
+          </ol>
+        }
+      </div>
+    }
+  </section>
+</div>

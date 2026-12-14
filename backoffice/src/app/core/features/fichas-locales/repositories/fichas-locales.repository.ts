@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { FICHAS_LOCALES_DS, FichasLocalesDataSource } from '../datasources/fichas-locales.datasource';
 import { FichasLocalesFiltro } from '../models/ficha-local.dto';
-import { FichaLocal, FichaLocalFormValue } from '../models/ficha-local.vm';
+import { FichaLocal, FichaLocalFormValue, VersionDeFicha } from '../models/ficha-local.vm';
 import { TransicionBackend } from '../domain/workflow';
 
 /** Repositorio de fichas por localidad. Inyecta el DataSource vía token. */
@@ -33,6 +33,14 @@ export class FichasLocalesRepository {
 
   transicion(id: string, transicion: TransicionBackend): Observable<FichaLocal> {
     return this.ds.transicion(id, transicion);
+  }
+
+  rechazar(id: string, motivo: string): Observable<FichaLocal> {
+    return this.ds.rechazar(id, motivo);
+  }
+
+  getVersiones(id: string): Observable<VersionDeFicha[]> {
+    return this.ds.getVersiones(id);
   }
 
   desactivar(id: string): Observable<void> {

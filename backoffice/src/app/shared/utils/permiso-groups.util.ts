@@ -1,3 +1,4 @@
+import { humanizarCodigo } from '@core/utils/humanizar-codigo.utils';
 import { PermisoVM } from '@features/permisos';
 
 /**
@@ -33,6 +34,7 @@ export const PERMISO_ACTION_LABELS: Record<string, string> = {
   DELETE: 'Eliminar',
   PUBLISH: 'Publicar',
   VIEW: 'Ver',
+  MODERATE: 'Moderar',
 };
 
 export const PERMISO_RESOURCE_LABELS: Record<string, string> = {
@@ -53,6 +55,7 @@ export const PERMISO_RESOURCE_LABELS: Record<string, string> = {
   ADOPTION: 'Trámites del organismo',
   ATTENTION_POINT: 'Puntos de atención',
   ANALYTICS: 'Analítica',
+  FEEDBACK: 'Feedback ciudadano',
 };
 
 /** Etiqueta propia del mapa (no hereda del prototipo: `toString`, `constructor`… no son acciones ni recursos). */
@@ -66,10 +69,7 @@ function resourceOf(codigo: string): string {
 }
 
 function humanizeResource(resource: string): string {
-  const etiqueta = etiquetaPropia(PERMISO_RESOURCE_LABELS, resource);
-  if (etiqueta) return etiqueta;
-  const words = resource.replace(/_/g, ' ').toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return etiquetaPropia(PERMISO_RESOURCE_LABELS, resource) ?? humanizarCodigo(resource);
 }
 
 function actionLabel(codigo: string): string {

@@ -5,23 +5,33 @@ import { UserRole } from '@core/enums/user-role.enum';
  * cambiar contraseña). Funciones puras, al lado de la única pantalla que las usa (`usuarios-list`).
  */
 
-/**
- * Roles cuya contraseña el backend no deja cambiar desde el panel (403 `4029` en
- * `PUT /api/user/{id}/change-password`): la acción no se ofrece en esas filas, cuando el rol se conoce.
- *
- * Desde el backend `586b670` (PPDT-5.1) un Administrador de Backoffice tampoco puede eliminar,
- * activar/desactivar ni cambiarles el email (mismo 403 `4029`). Como `GET /api/user` no trae el rol, esas
- * acciones no se pueden ocultar de antemano: se ofrecen y, si el backend las rechaza, el diálogo de cada
- * una cuenta el motivo con texto propio (`usuario-accion-error.ts`).
- */
-const ROLES_CON_PASSWORD_PROTEGIDA: readonly UserRole[] = [UserRole.SUPERADMIN, UserRole.ADMIN_BACKOFFICE];
+/** Cuentas que el backend protege (PPDT-5.1, 403 `4029`). */
+const ROLES_PRIVILEGIADOS: readonly UserRole[] = [UserRole.SUPERADMIN, UserRole.ADMIN_BACKOFFICE];
+
+const esPrivilegiado = (rol: UserRole | null | undefined): boolean => !!rol && ROLES_PRIVILEGIADOS.includes(rol);
 
 /**
- * ¿Se ofrece "Cambiar contraseña"? Con el rol desconocido (el backend todavía no lo informa, G-13) sí: si es
- * uno protegido, el diálogo muestra el 403 del backend con texto propio.
+ * ¿Se ofrece "Cambiar contraseña"? La de una cuenta privilegiada no se cambia desde el panel, opere quien opere
+ * (`UserController.changeUserPassword`).
  */
 export function ofreceCambioDePassword(rol: UserRole | null | undefined): boolean {
-  return !(rol && ROLES_CON_PASSWORD_PROTEGIDA.includes(rol));
+  return !esPrivilegiado(rol);
+}
+
+/**
+ * ¿Se ofrecen cambiar el email, activar, desactivar y eliminar? Misma regla que `UserService.validateUserAccess`, que
+ * mira el rol de quien opera además del permiso: un Super Administrador gestiona todas; un Administrador de Backoffice,
+ * las que no son privilegiadas (tampoco la propia); un Administrador de Organismo, las de su organismo (las únicas que
+ * lista); cualquier otro rol, ninguna. Si el rol cambió después de cargar la lista, el 403 se cuenta con texto propio
+ * (`usuario-accion-error.ts`).
+ */
+export function ofreceGestionDeCuenta(operador: UserRole | null | undefined, rol: UserRole | null | undefined): boolean {
+  switch (operador) {
+    case UserRole.SUPERADMIN:
+    case UserRole.ADMIN_ORGANIZATION: return true;
+    case UserRole.ADMIN_BACKOFFICE: return !esPrivilegiado(rol);
+    default: return false;
+  }
 }
 
 /** Lo que dice la confirmación de activar o desactivar una cuenta, y el aviso al terminar. */

@@ -23,6 +23,7 @@
 
   &__header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--theme-space-gap);
     padding: var(--theme-space-14) var(--theme-space-card) 0;
@@ -70,11 +71,6 @@
     font-size: var(--theme-font-size-2xs);
     font-weight: var(--theme-font-weight-semibold);
     font-variant-numeric: tabular-nums;
-
-    &--info {
-      background: var(--theme-info-bg);
-      color: var(--theme-primary-800);
-    }
   }
 
   // Grupo a la derecha del header (acción/leyenda/KPI proyectados); `margin-left: auto` lo separa del

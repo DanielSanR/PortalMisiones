@@ -17,6 +17,8 @@ export interface FichaLocal {
   url: string | null;
   requisitos: string | null;
   costos: string | null;
+  /** Por qué la rechazaron. Solo con `estado` `RECHAZADO`; en cualquier otro, `null` (o ausente). */
+  motivoRechazo?: string | null;
   /**
    * COMPATIBILIDAD TEMPORAL (backend anterior a `586b670`): `true` si el servidor respondió la ficha sin su
    * contenido (sin adopción ni localidad: el response viejo de 5 campos). En ese caso `adopcionId` y
@@ -24,6 +26,18 @@ export interface FichaLocal {
    * borraría el contenido guardado. Quitar cuando ningún entorno corra un backend anterior.
    */
   sinContenido?: boolean;
+}
+
+/** Una versión del historial de la ficha. */
+export interface VersionDeFicha {
+  id: string;
+  numero: number;
+  estado: EstadoFicha;
+  activa: boolean;
+  /** `null` si el servidor no mandó una fecha válida. */
+  fecha: Date | null;
+  /** Solo en una versión `RECHAZADO`. */
+  motivoRechazo: string | null;
 }
 
 /**
@@ -66,10 +80,7 @@ export interface FichaLocalFormValue {
 export interface FichaBase {
   version: number;
   estado: EstadoFicha;
-  /**
-   * Desactivar (`DELETE`) no suma versión y solo cambia el estado de una PUBLICADA: sin comparar esto, que otro
-   * desactive una ficha en BORRADOR, EN_REVISION o DESPUBLICADO sería invisible y el PUT la reactivaría.
-   */
+  /** El PUT la lleva: pisarla reactivaría una ficha que otro desactivó. */
   activa: boolean;
 }
 
@@ -123,19 +134,14 @@ export interface FichaFormData {
   adopcion: FichaAdopcionResumen | null;
   localidades: FichaLocalidadOpcion[];
   /**
-   * Para validar duplicados en el cliente antes de guardar. Cuentan TODAS las fichas del alcance visible
-   * (activas y desactivadas), sin la que se edita: los UNIQUE del backend (`V2.27`: adopción + localidad,
-   * slug + adopción) incluyen las desactivadas, y su violación llega como un 500 `5000` sin detalle.
+   * Para validar duplicados en el cliente antes de guardar. Cuentan solo las fichas ACTIVAS del alcance visible,
+   * sin la que se edita, y solo importan si la que se guarda queda activa. El slug es único en toda la provincia:
+   * el de una ficha de otro organismo no está acá y lo rechaza el backend (409 `4072`).
    */
   ocupadas: {
-    /** Localidades que ya tienen una ficha (activa o desactivada) de esta adopción. */
+    /** Localidades que ya tienen una ficha activa de esta adopción. */
     localidadIds: string[];
-    /**
-     * Subconjunto de `localidadIds` cuya ficha está desactivada: no se crea otra, se reactiva esa
-     * (editándola y marcándola como activa).
-     */
-    localidadIdsDesactivadas: string[];
-    /** Slugs (canónicos) de las demás fichas, activas o desactivadas. */
+    /** Slugs (canónicos) de las demás fichas activas. */
     slugs: string[];
   };
 }

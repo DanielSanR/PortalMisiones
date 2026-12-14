@@ -31,7 +31,7 @@ export const environment = {
   // Override por feature. Lo bloqueado por backend (API spec §7) se mantiene en 'mock'.
   featureOverrides: {
     // Usuarios: real (GET/POST /api/user y acciones de cuenta, BO-22). No se ofrecen la edición (sin endpoint)
-    // ni el borrado definitivo (G-13); `GET /api/user` lista por alcance, pero sin rol, organismo ni nombre (G-13).
+    // ni el borrado definitivo (G-13); `GET /api/user` lista por alcance, con el rol pero sin organismo ni nombre (G-13).
     usuarios: 'local',
     // Trámites (PLAN_TRAMITES_API.md): la cadena plantilla → adopción → ficha → punto de atención se referencia
     // por ids, así que va TODA con la misma fuente. Mezclarlas (p. ej. plantillas real + adopciones mock) hace que
@@ -39,7 +39,7 @@ export const environment = {
     // local: `npm run start:local` (environment.local.ts).
     plantillas: 'mock',       // fase 1 (real en start:local)
     adopciones: 'mock',       // fase 2 (real en start:local; G-15 ya corregido en dev)
-    'fichas-locales': 'mock', // fase 3 (real en start:local, staging y prod; requiere backend >= 586b670, en staging desde el 2026-11-19)
+    'fichas-locales': 'mock', // fase 3 (real en start:local, staging y prod; requiere backend >= cd1c702)
     'puntos-atencion': 'mock', // fase 4 (misma fuente que fichas)
     // organismos: /api/organism real (SUPERADMIN) → hereda default real.
     // tipos-organismo: /api/organism-type real (SUPERADMIN) → hereda default real.
@@ -52,7 +52,8 @@ export const environment = {
     // Geocodificación (Nominatim, externo): simulada en `ng serve` para no consultar al servicio real en desarrollo.
     geocodificacion: 'mock',
     dashboard: 'mock',
-    auditoria: 'mock',
-    feedback: 'mock',
+    analitica: 'mock',        // real solo en start:local (el motivo, en environment.prod.ts)
+    auditoria: 'mock',        // real solo en start:local (el motivo, en environment.prod.ts)
+    feedback: 'mock',         // misma fuente que fichas-locales (real en start:local, staging y prod)
   } as Partial<Record<string, 'mock' | 'local' | 'prod'>>,
 };

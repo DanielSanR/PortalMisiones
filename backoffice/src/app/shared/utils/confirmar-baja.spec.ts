@@ -13,7 +13,7 @@ import { ConfirmarBajaConfig, confirmarBaja } from './confirmar-baja';
     <input class="list-search__input" aria-label="Buscar" />
     <table>
       @for (fila of filas; track fila) {
-        <tr class="mat-mdc-row"><td><button type="button" [attr.data-fila]="fila">Eliminar {{ fila }}</button></td></tr>
+        <tr class="mat-mdc-row"><td><button type="button" [attr.data-fila]="fila" [disabled]="bloqueada">Eliminar {{ fila }}</button></td></tr>
       }
     </table>`,
 })
@@ -23,6 +23,7 @@ class PantallaComponent {
   readonly destroyRef = inject(DestroyRef);
   readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   filas = ['a', 'b'];
+  bloqueada = false;
 }
 
 describe('confirmarBaja', () => {
@@ -196,6 +197,22 @@ describe('confirmarBaja', () => {
       fixture.detectChanges();
 
       expect(document.activeElement).toBe(botonDeFila('b'));
+    }));
+
+    it('sin `foco` la fila sigue: vuelve al botón que la abrió, aunque estuviera bloqueado al cerrarse el diálogo', fakeAsync(() => {
+      const respuesta$ = new Subject<void>();
+      botonDeFila('a').focus();
+      abrir(() => respuesta$, { ocupado: (valor) => { pantalla.bloqueada = valor; } });
+
+      botonDelDialogo('Sí, eliminar').click();
+      fixture.detectChanges();
+      expect(botonDeFila('a').disabled).toBeTrue();
+      pantalla.dialog.openDialogs[0].afterClosed().subscribe(() => fixture.detectChanges());
+      respuesta$.next();
+      respuesta$.complete();
+      flush();
+
+      expect(document.activeElement).toBe(botonDeFila('a'));
     }));
 
     it('si la lista quedó vacía, va al buscador', fakeAsync(() => {

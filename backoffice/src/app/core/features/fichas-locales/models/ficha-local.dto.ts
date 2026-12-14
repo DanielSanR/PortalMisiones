@@ -2,7 +2,7 @@ import { EstadoPublicacion } from '@core/models/estado-publicacion.model';
 
 /**
  * Contrato real de `/api/organism-procedure-location` ("OTL", ficha por localidad), backend
- * `origin/dev` @ `586b670`: `OrganismProcedureLocationRequestDTO` / `OrganismProcedureLocationResponseDTO`
+ * `origin/dev` @ `cd1c702`: `OrganismProcedureLocationRequestDTO` / `OrganismProcedureLocationResponseDTO`
  * y el enum `PublicationStatus`. Ver PLAN_TRAMITES_API.md §1.4. Los UUID viajan como string.
  */
 export type PublicationStatus = EstadoPublicacion;
@@ -32,6 +32,11 @@ export interface OrganismProcedureLocationResponseDTO {
   requirements?: string | null;
   costs?: string | null;
   publicationStatus: PublicationStatus;
+  /**
+   * Motivo del último rechazo. El backend lo copia a las versiones siguientes (también a la publicada): solo dice
+   * algo del presente si `publicationStatus` es `RECHAZADO`.
+   */
+  rejectionReason?: string | null;
   active: boolean;
   /** Último `otl_versions.version_number` (0 si no hay versiones). */
   currentVersionNumber: number;
@@ -46,8 +51,8 @@ export interface OrganismProcedureLocationResponseDTO {
  * - PUT reemplaza todo el contenido (adopción, localidad, slug, url, requisitos, costos, activa).
  * - POST y PUT exigen que la adopción esté VIGENTE (`isEffectiveAt(now)`: habilitada, ya empezó y no
  *   venció): si no, 404 `4073` con la etiqueta `OrganismProcedure`, igual que si no existiera.
- * - UNIQUE (adopción, localidad) y (slug, adopción) (`V2.27`): el servicio no los valida antes de guardar,
- *   así que su violación llega como 500 `5000` (no como el 409 `4072` de los otros recursos).
+ * - Duplicados → 409 `4072`. Solo entre fichas ACTIVAS: (adopción, localidad), y el slug en toda la provincia
+ *   (también contra las de otros organismos). Con `active: false` no se valida.
  */
 export interface OrganismProcedureLocationRequestDTO {
   organismProcedureId: string;
@@ -57,6 +62,31 @@ export interface OrganismProcedureLocationRequestDTO {
   requirements: string | null;
   costs: string | null;
   active: boolean;
+}
+
+/** `POST /{id}/reject`: motivo obligatorio (`@NotBlank`, si no 400 `4012`). */
+export interface OrganismProcedureLocationRejectDTO {
+  reason: string;
+}
+
+/**
+ * `GET /{id}/versions` (`OtlVersionResponseDTO`), de la más vieja a la más nueva. Cada alta, edición, transición,
+ * rechazo o desactivación suma una. `createdById` es un UUID sin nombre: no se muestra.
+ */
+export interface OtlVersionResponseDTO {
+  id: string;
+  versionNumber: number;
+  slug: string;
+  url?: string | null;
+  requirements?: string | null;
+  costs?: string | null;
+  publicationStatus: PublicationStatus;
+  /** Igual que en la ficha: se copia de una versión a otra; vale solo en una `RECHAZADO`. */
+  rejectionReason?: string | null;
+  active: boolean;
+  createdById?: string | null;
+  /** `LocalDateTime` del servidor, sin zona: ver `core/utils/hora-del-servidor.utils.ts`. */
+  createdAt: string;
 }
 
 /** Filtros de `GET /api/organism-procedure-location` (se combinan con el alcance del usuario). */

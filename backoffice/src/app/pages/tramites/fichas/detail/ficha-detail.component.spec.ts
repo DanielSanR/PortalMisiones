@@ -7,11 +7,13 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
 import { FichaLocalVM, FichasLocalesFacade } from '@features/fichas-locales';
+import type { FormDialogData } from '@shared/components/form-dialog';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import {
-  confirmacionAbierta, errorDeConfirmacion, pulsarEnConfirmacion, tituloDeConfirmacion,
+  confirmacionAbierta, errorDeConfirmacion, pulsarEnConfirmacion, tituloDeConfirmacion, dibujarDialogos,
 } from '@shared/components/confirm-dialog/testing/confirmacion.testing';
 import { PuntosAtencionPanelComponent } from '../components/puntos-atencion-panel/puntos-atencion-panel.component';
+import { HistorialVersionesComponent } from '../components/historial-versiones/historial-versiones.component';
 import { FichaDetailComponent } from './ficha-detail.component';
 
 /** Reemplaza al panel real (trae su propio facade): solo importa dónde se dibuja y con qué inputs. */
@@ -19,10 +21,18 @@ import { FichaDetailComponent } from './ficha-detail.component';
 class PuntosPanelStub {
   @Input() fichaId = '';
   @Input() localidad: string | null = null;
+  @Input() fichaActiva = true;
   @Input() cabecera = false;
   @Input() tituloId = '';
   @Input() enfocarTitulo = false;
   @Output() tituloEnfocado = new EventEmitter<void>();
+}
+
+/** Reemplaza al historial (pide sus versiones por el facade): tiene su propio spec. */
+@Component({ selector: 'app-historial-versiones', standalone: true, template: '{{ fichaId }} v{{ version }}' })
+class HistorialStub {
+  @Input() fichaId = '';
+  @Input() version = 0;
 }
 
 let SIMULADA = false;
@@ -62,7 +72,7 @@ describe('FichaDetailComponent', () => {
   async function crear(ficha: FichaLocalVM | Error, permisos = ['UPDATE_VARIANT', 'READ_ADOPTION', 'READ_ATTENTION_POINT'], fragmento: string | null = null): Promise<void> {
     PERMISOS = permisos;
     fragment$ = new BehaviorSubject<string | null>(fragmento);
-    facade = jasmine.createSpyObj<FichasLocalesFacade>('FichasLocalesFacade', ['getDetalle', 'urlPublica', 'ejecutar', 'desactivar']);
+    facade = jasmine.createSpyObj<FichasLocalesFacade>('FichasLocalesFacade', ['getDetalle', 'urlPublica', 'ejecutar', 'rechazar', 'desactivar']);
     facade.getDetalle.and.returnValue(ficha instanceof Error ? throwError(() => ficha) : of(ficha));
     facade.urlPublica.and.returnValue(URL_PUBLICA);
     Object.assign(facade, { accionesWorkflow$: of(() => []), fuenteSimulada: SIMULADA });
@@ -78,8 +88,8 @@ describe('FichaDetailComponent', () => {
       ],
     })
       .overrideComponent(FichaDetailComponent, {
-        remove: { imports: [PuntosAtencionPanelComponent, HasPermissionDirective] },
-        add: { imports: [PuntosPanelStub, HasPermissionStub] },
+        remove: { imports: [PuntosAtencionPanelComponent, HistorialVersionesComponent, HasPermissionDirective] },
+        add: { imports: [PuntosPanelStub, HistorialStub, HasPermissionStub] },
       })
       .compileComponents();
 
@@ -221,6 +231,43 @@ describe('FichaDetailComponent', () => {
       expect(el().querySelector('.detail-header__actions')!.textContent).not.toContain('Desactivar');
     });
 
+    it('desactivada: los puntos de atención se ven pero no se pueden agregar ni editar', async () => {
+      await crear({ ...FICHA, activa: false });
+      const stub = fixture.debugElement.query((d) => d.name === 'app-puntos-atencion-panel').componentInstance as PuntosPanelStub;
+      expect(stub.fichaActiva).toBeFalse();
+    });
+
+    it('rechazada: muestra el motivo y dice que hay que corregirla y reenviarla', async () => {
+      await crear({ ...FICHA, estado: 'RECHAZADO', motivoRechazo: 'Faltan los costos.' });
+      expect(el().querySelector('[data-aviso="rechazada"]')!.textContent).toContain('Faltan los costos.');
+      expect(el().querySelector('.fichadet-ayuda')!.textContent).toContain('volvé a enviarla a revisión');
+    });
+
+    it('sin rechazo vigente no hay aviso de motivo', async () => {
+      await crear({ ...FICHA, estado: 'EN_REVISION', motivoRechazo: null });
+      expect(el().querySelector('[data-aviso="rechazada"]')).toBeNull();
+    });
+
+    it('despublicada: explica la salida (desactivar y crear otra) y no promete republicar', async () => {
+      await crear({ ...FICHA, estado: 'DESPUBLICADO' });
+      const ayuda = el().querySelector('.fichadet-ayuda')!.textContent!;
+      expect(ayuda).toContain('no se puede volver a publicar');
+      expect(ayuda).toContain('desactivá esta ficha y creá otra');
+      expect(el().textContent).not.toContain('Republicar');
+    });
+
+    it('despublicada y desactivada: invita a crear otra, no a reactivarla', async () => {
+      await crear({ ...FICHA, estado: 'DESPUBLICADO', activa: false });
+      expect(el().querySelector('.fichadet-ayuda')!.textContent).toContain('creá otra ficha');
+      expect(el().querySelector('.detail-header__notice')!.textContent).not.toContain('Para reactivarla');
+    });
+
+    it('un estado que el front no conoce no rompe la pantalla', async () => {
+      await crear({ ...FICHA, estado: 'EN_OBSERVACION' as FichaLocalVM['estado'] });
+      expect(el().querySelector('header.detail-header')!.textContent).toContain('En observacion');
+      expect(el().querySelector('.fichadet-ayuda')!.textContent).toContain('Este estado es nuevo');
+    });
+
     it('publicada y activa: muestra la vista previa pública (sin URL de la fuente, lo aclara)', async () => {
       await crear({ ...FICHA, estado: 'PUBLICADO' });
       expect(el().textContent).toContain('Vista previa pública');
@@ -297,9 +344,9 @@ describe('FichaDetailComponent · carga y confirmaciones', () => {
     Array.from(raiz.querySelectorAll('button')).map((b) => b.textContent!.trim());
   const dialog = (): MatDialog => fixture.debugElement.injector.get(MatDialog);
 
-  function crear(detalle$: Observable<FichaLocalVM>): void {
-    PERMISOS = [];
-    facade = jasmine.createSpyObj<FichasLocalesFacade>('FichasLocalesFacade', ['getDetalle', 'urlPublica', 'ejecutar', 'desactivar']);
+  function crear(detalle$: Observable<FichaLocalVM>, permisos: string[] = []): void {
+    PERMISOS = permisos;
+    facade = jasmine.createSpyObj<FichasLocalesFacade>('FichasLocalesFacade', ['getDetalle', 'urlPublica', 'ejecutar', 'rechazar', 'desactivar']);
     facade.getDetalle.and.returnValue(detalle$);
     facade.urlPublica.and.returnValue(null);
     Object.assign(facade, { accionesWorkflow$: of(() => []), fuenteSimulada: false });
@@ -311,8 +358,8 @@ describe('FichaDetailComponent · carga y confirmaciones', () => {
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'f-1' })), fragment: of(null) } },
       ],
     }).overrideComponent(FichaDetailComponent, {
-      remove: { imports: [PuntosAtencionPanelComponent, HasPermissionDirective] },
-      add: { imports: [PuntosPanelStub, HasPermissionStub] },
+      remove: { imports: [PuntosAtencionPanelComponent, HistorialVersionesComponent, HasPermissionDirective] },
+      add: { imports: [PuntosPanelStub, HistorialStub, HasPermissionStub] },
     });
     spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     fixture = TestBed.createComponent(FichaDetailComponent);
@@ -366,6 +413,35 @@ describe('FichaDetailComponent · carga y confirmaciones', () => {
 
       error.querySelector<HTMLButtonElement>('.load-state__acciones button')!.click();
       expect(TestBed.inject(Router).navigate).toHaveBeenCalledOnceWith(['/dashboard/tramites/fichas']);
+    });
+  });
+
+  describe('publicada pero desactivada', () => {
+    const INACTIVA: FichaLocalVM = { ...FICHA, estado: 'PUBLICADO', activa: false, adopcionNoVigente: 'vencida' };
+
+    it('"Despublicar" la saca con el `DELETE` (sirve con el trámite vencido), avisa y relee', fakeAsync(() => {
+      crear(of(INACTIVA), ['UPDATE_VARIANT']);
+      const boton = Array.from(el().querySelectorAll<HTMLButtonElement>('.detail-header__actions button'));
+      expect(boton.map((b) => b.textContent!.trim())).toEqual(['Despublicar']);
+
+      facade.desactivar.and.returnValue(of(undefined));
+      facade.getDetalle.and.returnValue(of({ ...INACTIVA, estado: 'DESPUBLICADO' }));
+      boton[0].click();
+      dibujarDialogos(dialog());
+      expect(tituloDeConfirmacion()).toBe('¿Despublicar la ficha?');
+      pulsarEnConfirmacion('Sí, despublicar');
+      flush();
+      fixture.detectChanges();
+
+      expect(facade.desactivar).toHaveBeenCalledOnceWith('f-1');
+      expect(facade.ejecutar).not.toHaveBeenCalled();
+      expect(avisos.calls.mostRecent().args[0]).toBe('Ficha despublicada');
+      expect(el().querySelector('.detail-header__actions button')).toBeNull();
+    }));
+
+    it('sin UPDATE_VARIANT no la ofrece', () => {
+      crear(of(INACTIVA));
+      expect(el().querySelector('.detail-header__actions button')).toBeNull();
     });
   });
 
@@ -427,6 +503,102 @@ describe('FichaDetailComponent · carga y confirmaciones', () => {
       expect(avisos).not.toHaveBeenCalled();
       expect(facade.getDetalle).toHaveBeenCalledTimes(2);
     }));
+  });
+
+  describe('foco después de una acción: el botón que la abrió ya no está (WCAG 2.4.3)', () => {
+    const titulo = (): HTMLElement => el().querySelector<HTMLElement>('.detail-header__title')!;
+
+    beforeEach(() => {
+      crear(of(FICHA));
+      document.body.append(fixture.nativeElement);
+    });
+
+    afterEach(() => fixture.nativeElement.remove());
+
+    const CASOS = [
+      ['enviar-a-revision', 'Sí, enviar', 'EN_REVISION'],
+      ['publicar', 'Sí, publicar', 'PUBLICADO'],
+      ['despublicar', 'Sí, despublicar', 'DESPUBLICADO'],
+    ] as const;
+    for (const [accion, boton, estado] of CASOS) {
+      it(`${accion}: va al título de la ficha`, fakeAsync(() => {
+        facade.ejecutar.and.returnValue(of({ ...FICHA, estado }));
+        fixture.componentInstance.ejecutar(FICHA, accion);
+        fixture.detectChanges();
+        pulsarEnConfirmacion(boton);
+        flush();
+        expect(document.activeElement).toBe(titulo());
+      }));
+    }
+
+    function desactivar(relectura$: Observable<FichaLocalVM>): void {
+      facade.desactivar.and.returnValue(of(undefined));
+      facade.getDetalle.and.returnValue(relectura$);
+      fixture.componentInstance.desactivar(FICHA);
+      fixture.detectChanges();
+      pulsarEnConfirmacion('Sí, desactivar');
+      flush();
+      fixture.detectChanges();
+    }
+
+    it('desactivar: espera a la relectura y va al título', fakeAsync(() => {
+      const relectura$ = new Subject<FichaLocalVM>();
+      desactivar(relectura$);
+      expect(el().querySelector('.loading-inline')).not.toBeNull();
+
+      relectura$.next({ ...FICHA, activa: false });
+      expect(document.activeElement).toBe(titulo());
+      expect(el().querySelector('header.detail-header')!.textContent).toContain('Desactivada');
+    }));
+
+    it('si la relectura falla, va a "Reintentar"', fakeAsync(() => {
+      desactivar(throwError(() => new HttpErrorResponse({ status: 500 })));
+      expect(document.activeElement?.textContent).toContain('Reintentar');
+    }));
+  });
+
+  describe('rechazar', () => {
+    const EN_REVISION: FichaLocalVM = { ...FICHA, estado: 'EN_REVISION' };
+    let cierre$: Subject<FichaLocalVM | undefined>;
+    let datos: FormDialogData<FichaLocalVM>;
+
+    beforeEach(async () => {
+      crear(of(EN_REVISION));
+      document.body.append(fixture.nativeElement);
+      cierre$ = new Subject();
+      const open = spyOn(dialog(), 'open').and.returnValue({ afterClosed: () => cierre$ } as never);
+      fixture.componentInstance.ejecutar(EN_REVISION, 'rechazar');
+      fixture.componentInstance.ejecutar(EN_REVISION, 'rechazar');
+      await new Promise((listo) => setTimeout(listo, 50));
+      expect(open).withContext('un doble clic no abre dos').toHaveBeenCalledTimes(1);
+      datos = open.calls.mostRecent().args[1]!.data as FormDialogData<FichaLocalVM>;
+    });
+
+    afterEach(() => fixture.nativeElement.remove());
+
+    it('con el motivo rechaza, avisa, muestra el motivo con el foco y el historial recibe la versión nueva', () => {
+      facade.rechazar.and.returnValue(of({ ...FICHA, estado: 'RECHAZADO', motivoRechazo: 'Faltan los costos.', version: 4 }));
+      datos.guardar({ motivo: 'Faltan los costos.' }).subscribe((rechazada) => cierre$.next(rechazada));
+      fixture.detectChanges();
+
+      expect(facade.rechazar).toHaveBeenCalledOnceWith('f-1', 'Faltan los costos.');
+      expect(avisos).toHaveBeenCalledOnceWith('Ficha rechazada', 'OK', { duration: 3000, panelClass: 'snackbar-success' });
+      const aviso = el().querySelector<HTMLElement>('[data-aviso="rechazada"]')!;
+      expect(aviso.textContent).toContain('Faltan los costos.');
+      expect(document.activeElement).toBe(aviso);
+      expect(el().querySelector('app-historial-versiones')!.textContent).toBe('f-1 v4');
+      expect(facade.getDetalle).toHaveBeenCalledTimes(1);
+    });
+
+    it('si falló y se cierra, la ficha se relee; si se cierra sin intentar, no', () => {
+      cierre$.next(undefined);
+      expect(facade.getDetalle).toHaveBeenCalledTimes(1);
+
+      facade.rechazar.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 4077 } })));
+      datos.guardar({ motivo: 'x' }).subscribe({ error: () => cierre$.next(undefined) });
+      expect(facade.getDetalle).toHaveBeenCalledTimes(2);
+      expect(avisos).not.toHaveBeenCalled();
+    });
   });
 
   describe('desactivar', () => {

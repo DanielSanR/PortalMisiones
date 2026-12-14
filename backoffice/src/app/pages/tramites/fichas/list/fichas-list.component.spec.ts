@@ -1,8 +1,10 @@
-import { TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
+import { TestBed, fakeAsync, flush, flushMicrotasks, tick } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { BehaviorSubject, of } from 'rxjs';
+import { MatDialog } from '@angular/material/dialog';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 import { FichaLocalVM, FichasLocalesFacade } from '@features/fichas-locales';
+import type { FormDialogData } from '@shared/components/form-dialog';
 import { FuenteDePrueba, ListaPO, describeLista, desmontarLista, montarLista } from '@shared/utils/testing/lista.testing';
 import { FichasListComponent } from './fichas-list.component';
 
@@ -99,18 +101,25 @@ const PERMISOS_FICHAS = ['READ_VARIANT', 'CREATE_VARIANT', 'UPDATE_VARIANT', 'PU
 
 /** Acciones de workflow pedidas (`ejecutar`). */
 let ejecutadas: [string, string][] = [];
+/** Rechazos pedidos: id y motivo. */
+let rechazadas: [string, string][] = [];
 
 const facadeDePrueba = (puedePublicar: boolean) => (fuente: FuenteDePrueba<FichaLocalVM>) => {
   ejecutadas = [];
+  rechazadas = [];
   return [{
     provide: FichasLocalesFacade,
     useValue: {
       fichas$: fuente.filas$,
       fuenteSimulada: false,
       puedePublicar$: of(puedePublicar),
-      accionesWorkflow$: of((ficha: FichaLocalVM) => (puedePublicar && ficha.estado === 'EN_REVISION' ? ['publicar'] : [])),
+      accionesWorkflow$: of((ficha: FichaLocalVM) => (puedePublicar && ficha.estado === 'EN_REVISION' ? ['publicar', 'rechazar'] : [])),
       loadFichas: fuente.cargar,
       desactivar: fuente.eliminar,
+      rechazar: (id: string, motivo: string) => {
+        rechazadas.push([id, motivo]);
+        return of({ ...FICHA, id, estado: 'RECHAZADO', motivoRechazo: motivo });
+      },
       ejecutar: (id: string, accion: string) => {
         ejecutadas.push([id, accion]);
         return fuente.eliminar(id);
@@ -170,9 +179,83 @@ describe('FichasListComponent · bandeja de revisión, filtros y workflow', () =
     po.elegirTab('En revisión');
     const vacio = po.vacio()!;
     expect(vacio.titulo).toBe('No hay fichas en revisión');
+    expect(vacio.texto).toContain('para publicarla o rechazarla');
     expect(vacio.cta).toBeNull();
     flush();
   }));
+
+  describe('foco después de una transición (WCAG 2.4.3)', () => {
+    const EN_REVISION = FICHAS.slice(0, 3).map((f): FichaLocalVM => ({ ...f, estado: 'EN_REVISION' }));
+
+    /** Posición de la fila que tiene el foco (-1 si está en otro lado, p. ej. `body`). */
+    const filaConFoco = (): number => po.filas().findIndex((fila) => fila.contains(document.activeElement));
+
+    /** El backend publicó: la ficha cambia de estado en la lista y el diálogo se cierra. */
+    function publicar(fila: number): void {
+      po.elegirDelMenu(fila, 'Publicar');
+      po.pulsar(po.confirmacion()!.confirmar);
+      const id = ejecutadas[ejecutadas.length - 1][0];
+      fuente.filas$.next(fuente.filas$.value.map((f) => (f.id === id ? { ...f, estado: 'PUBLICADO' } : f)));
+      fuente.terminarBaja(true);
+      po.asentar();
+      flush();
+      po.render();
+    }
+
+    function rechazar(fila: number): void {
+      const cierre$ = new Subject<FichaLocalVM | undefined>();
+      spyOn(po.fixture.debugElement.injector.get(MatDialog), 'open').and.returnValue({ afterClosed: () => cierre$ } as never);
+      po.elegirDelMenu(fila, 'Rechazar');
+      flushMicrotasks();
+      const rechazada: FichaLocalVM = { ...EN_REVISION[fila], estado: 'RECHAZADO' };
+      fuente.filas$.next(fuente.filas$.value.map((f) => (f.id === rechazada.id ? rechazada : f)));
+      po.render();
+      (document.activeElement as HTMLElement | null)?.blur();
+      cierre$.next(rechazada);
+      po.asentar();
+      flush();
+    }
+
+    it('publicar desde la bandeja lo lleva a la fila que ocupa su lugar', fakeAsync(() => {
+      montar(EN_REVISION);
+      po.elegirTab('En revisión');
+      publicar(1);
+      expect(titulos()).toEqual([TRAMITES[0], TRAMITES[2]]);
+      expect(filaConFoco()).toBe(1);
+    }));
+
+    it('publicar la última de la bandeja lo lleva al buscador', fakeAsync(() => {
+      montar([EN_REVISION[0]]);
+      po.elegirTab('En revisión');
+      publicar(0);
+      expect(titulos()).toEqual([]);
+      expect(document.activeElement).toBe(po.buscador());
+    }));
+
+    it('rechazar desde la bandeja lo lleva a la fila que ocupa su lugar', fakeAsync(() => {
+      montar(EN_REVISION);
+      po.elegirTab('En revisión');
+      rechazar(1);
+      expect(titulos()).toEqual([TRAMITES[0], TRAMITES[2]]);
+      expect(filaConFoco()).toBe(1);
+    }));
+
+    it('también con el filtro por estado, sin estar en la bandeja', fakeAsync(() => {
+      montar(EN_REVISION);
+      po.fixture.componentInstance.estadoCtrl.setValue('EN_REVISION');
+      po.asentar();
+      rechazar(0);
+      expect(titulos()).toEqual([TRAMITES[1], TRAMITES[2]]);
+      expect(filaConFoco()).toBe(0);
+    }));
+
+    it('si la fila sigue en la lista, queda en ella (su menú estaba bloqueado al cerrarse el diálogo)', fakeAsync(() => {
+      montar(EN_REVISION);
+      publicar(1);
+      expect(titulos().length).toBe(3);
+      expect(filaConFoco()).toBe(1);
+    }));
+  });
 
   it('las desactivadas no se listan salvo con "Mostrar desactivadas", que deja su chip', fakeAsync(() => {
     montar([...FICHAS, DESACTIVADA]);
@@ -220,9 +303,37 @@ describe('FichasListComponent · bandeja de revisión, filtros y workflow', () =
     flush();
   }));
 
+  it('ordenar por estado sigue el workflow y un estado desconocido va al final, con su código legible', fakeAsync(() => {
+    const estados = ['EN_OBSERVACION', 'DESPUBLICADO', 'RECHAZADO', 'BORRADOR'] as FichaLocalVM['estado'][];
+    montar(estados.map((estado, i) => ({ ...FICHAS[i], estado })));
+    po.fixture.componentInstance.lista.ordenar({ active: 'estado', direction: 'asc' });
+    po.asentar();
+    const pills = Array.from((po.fixture.nativeElement as HTMLElement).querySelectorAll('app-estado-badge'))
+      .map((b) => b.textContent!.trim());
+    expect(pills).toEqual(['Borrador', 'Rechazado', 'Despublicado', 'En observacion']);
+    flush();
+  }));
+
+  it('"Rechazar" pide el motivo en su formulario, lo manda y avisa', fakeAsync(() => {
+    montar();
+    const dialog = po.fixture.debugElement.injector.get(MatDialog);
+    const cierre$ = new Subject<FichaLocalVM | undefined>();
+    const open = spyOn(dialog, 'open').and.returnValue({ afterClosed: () => cierre$ } as never);
+
+    po.elegirDelMenu(4, 'Rechazar');
+    flushMicrotasks(); // el formulario se baja en diferido antes de abrirse
+
+    const datos = open.calls.mostRecent().args[1]!.data as FormDialogData<FichaLocalVM>;
+    expect(datos.titulo).toBe('Rechazar la ficha');
+    datos.guardar({ motivo: ' Falta el costo ' }).subscribe((rechazada) => cierre$.next(rechazada));
+    expect(rechazadas).toEqual([['f-5', 'Falta el costo']]);
+    expect(po.avisos.map((a) => a.mensaje)).toEqual(['Ficha rechazada']);
+    flush();
+  }));
+
   it('una acción de workflow del menú pide confirmación, se ejecuta con la fila bloqueada y avisa', fakeAsync(() => {
     montar();
-    expect(po.opcionesDelMenu(4)).toEqual(['Puntos de atención', 'Editar', 'Publicar', 'Desactivar']);
+    expect(po.opcionesDelMenu(4)).toEqual(['Puntos de atención', 'Editar', 'Publicar', 'Rechazar', 'Desactivar']);
 
     po.elegirDelMenu(4, 'Publicar');
     expect(po.confirmacion()!.titulo).toBe('¿Publicar la ficha?');

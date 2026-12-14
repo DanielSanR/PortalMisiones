@@ -1,65 +1,74 @@
-import { AuditoriaRegistroDTO } from '../models/auditoria.dto';
+import { ActorResponseDTO, AuditEventResponseDTO } from '../models/auditoria.dto';
 
-/** Registros de ejemplo de auditoría (feature bloqueada por backend; sin endpoint real). */
-export const MOCK_AUDITORIA_REGISTROS: AuditoriaRegistroDTO[] = [
-  {
-    id: 1, tramiteId: 'tram-6', usuarioId: 'usr-4', accion: 'crear',
-    datosAnteriores: null,
-    datosNuevos: { titulo: 'Registrar emprendimiento en el programa PyME Misiones', estado: 'borrador', modalidadId: 1, organismoId: 'org-3' },
-    fechaAccion: '2026-03-26T10:00:00Z', usuarioNombre: 'Laura Martínez', tramiteTitulo: 'Registrar emprendimiento PyME',
-  },
-  {
-    id: 2, tramiteId: 'tram-5', usuarioId: 'usr-3', accion: 'editar',
-    datosAnteriores: { resumen: 'Certificado de residencia para trámites varios.' },
-    datosNuevos: { resumen: 'Tramitación del certificado de residencia provincial para presentaciones ante organismos.' },
-    fechaAccion: '2026-03-25T08:00:00Z', usuarioNombre: 'Juan Pérez', tramiteTitulo: 'Obtener certificado de residencia',
-  },
-  {
-    id: 3, tramiteId: 'tram-5', usuarioId: 'usr-3', accion: 'enviar_revision',
-    datosAnteriores: { estado: 'borrador' },
-    datosNuevos: { estado: 'revision' },
-    fechaAccion: '2026-03-25T09:15:00Z', usuarioNombre: 'Juan Pérez', tramiteTitulo: 'Obtener certificado de residencia',
-  },
-  {
-    id: 4, tramiteId: 'tram-1', usuarioId: 'usr-2', accion: 'publicar',
-    datosAnteriores: { estado: 'revision' },
-    datosNuevos: { estado: 'publicado' },
-    fechaAccion: '2026-03-20T14:30:00Z', usuarioNombre: 'María González', tramiteTitulo: 'Obtener credencial IPS',
-  },
-  {
-    id: 5, tramiteId: 'tram-2', usuarioId: 'usr-1', accion: 'editar',
-    datosAnteriores: { titulo: 'Inscribirse en el BEEG', destacado: false },
-    datosNuevos: { titulo: 'Inscribirse en el Boleto Estudiantil Gratuito (BEEG)', destacado: true },
-    fechaAccion: '2026-03-18T09:15:00Z', usuarioNombre: 'Carlos Fernández', tramiteTitulo: 'Inscribirse en el BEEG',
-  },
-  {
-    id: 6, tramiteId: 'tram-2', usuarioId: 'usr-1', accion: 'publicar',
-    datosAnteriores: { estado: 'revision' },
-    datosNuevos: { estado: 'publicado' },
-    fechaAccion: '2026-03-18T09:30:00Z', usuarioNombre: 'Carlos Fernández', tramiteTitulo: 'Inscribirse en el BEEG',
-  },
-  {
-    id: 7, tramiteId: 'tram-9', usuarioId: 'usr-1', accion: 'despublicar',
-    datosAnteriores: { estado: 'publicado' },
-    datosNuevos: { estado: 'despublicado' },
-    fechaAccion: '2026-02-28T12:00:00Z', usuarioNombre: 'Carlos Fernández', tramiteTitulo: 'Obtener libreta sanitaria',
-  },
-  {
-    id: 8, tramiteId: 'tram-3', usuarioId: 'usr-3', accion: 'editar',
-    datosAnteriores: { urlOficial: 'https://registro.misiones.gob.ar/turnos' },
-    datosNuevos: { urlOficial: 'https://turnos.registro.misiones.gob.ar' },
-    fechaAccion: '2026-03-15T16:45:00Z', usuarioNombre: 'Juan Pérez', tramiteTitulo: 'Solicitar turno en Registro Civil',
-  },
-  {
-    id: 9, tramiteId: 'tram-8', usuarioId: 'usr-1', accion: 'crear',
-    datosAnteriores: null,
-    datosNuevos: { titulo: 'Inscribirse en capacitaciones laborales', estado: 'borrador', modalidadId: 3, organismoId: 'org-7' },
-    fechaAccion: '2026-03-22T11:00:00Z', usuarioNombre: 'Carlos Fernández', tramiteTitulo: 'Inscribirse en capacitaciones laborales',
-  },
-  {
-    id: 10, tramiteId: 'tram-4', usuarioId: 'usr-4', accion: 'editar',
-    datosAnteriores: { resumen: 'Consulta de deuda IIBB online.' },
-    datosNuevos: { resumen: 'Verificar el estado de cuenta y deuda del impuesto sobre Ingresos Brutos.' },
-    fechaAccion: '2026-03-10T11:20:00Z', usuarioNombre: 'Laura Martínez', tramiteTitulo: 'Consultar deuda de Ingresos Brutos',
-  },
+/** Los usuarios del mock que figuran como autores. `usr-9` no está: un autor que el listado no trae. */
+export const MOCK_ACTORES: ActorResponseDTO[] = [
+  { id: 'usr-1', email: 'admin@misiones.gob.ar' },
+  { id: 'usr-2', email: 'ips.admin@misiones.gob.ar' },
+  { id: 'usr-3', email: 'registro.admin@misiones.gob.ar' },
+  { id: 'usr-4', email: 'editor.rentas@misiones.gob.ar' },
+];
+
+type Datos = Record<string, unknown>;
+
+let siguienteId = 1;
+
+/** Un evento con la forma del backend: los datos viajan como JSON en un string y la fecha, sin zona (UTC). */
+function evento(
+  createdAt: string, actorUserId: string | null, entityType: string, action: string,
+  oldData: Datos | null, newData: Datos | null,
+): AuditEventResponseDTO {
+  const entityId = String((newData ?? oldData)?.['id'] ?? '');
+  return {
+    id: `aud-${siguienteId++}`, entityType, entityId, action, actorUserId, createdAt,
+    oldData: oldData && JSON.stringify(oldData), newData: newData && JSON.stringify(newData),
+  };
+}
+
+const FICHA: Datos = {
+  id: 'fl-1', slug: 'obtener-credencial-ips-posadas', url: null, requirements: 'DNI vigente', costs: null, active: true,
+  locationId: 'loc-1', organismProcedureId: 'op-1', rejectionReason: null, publicationStatus: 'BORRADOR', currentVersionNumber: 1,
+};
+const EN_REVISION: Datos = { ...FICHA, publicationStatus: 'EN_REVISION', currentVersionNumber: 2 };
+const RECHAZADA: Datos = { ...FICHA, publicationStatus: 'RECHAZADO', rejectionReason: 'Faltan los costos.', currentVersionNumber: 3 };
+const CORREGIDA: Datos = { ...FICHA, publicationStatus: 'EN_REVISION', costs: 'Gratuito', currentVersionNumber: 4 };
+const PUBLICADA: Datos = { ...CORREGIDA, publicationStatus: 'PUBLICADO', currentVersionNumber: 5 };
+const DESPUBLICADA: Datos = { ...PUBLICADA, publicationStatus: 'DESPUBLICADO', currentVersionNumber: 6 };
+
+const PLANTILLA: Datos = {
+  id: 'pl-1', titleBase: 'Obtener la credencial del IPS', slugBase: 'obtener-credencial-ips', active: true, shortDescription: null,
+  longDescription: null, modalityId: null, mainCategoryId: null, categoryIds: [], tagIds: [], lifeEventIds: [], recipientIds: [],
+};
+const PLANTILLA_EDITADA: Datos = { ...PLANTILLA, shortDescription: 'Credencial para afiliados del IPS.', categoryIds: ['cat-1', 'cat-2'] };
+
+const CUENTA: Datos = { id: 'usr-4', email: 'editor.rentas@misiones.gob.ar', accountActive: true, accountNonLocked: true };
+const CUENTA_PUBLICA: Datos = { id: 'usr-8', email: 'vecina@example.com', accountActive: true, accountNonLocked: true };
+const ROL: Datos = {
+  id: 'rol-9', code: 'REVISOR', description: 'Revisa fichas', scopeType: 'organismo', assignableByOrgAdmin: true,
+  assignableByBackoffice: true, active: true, permissionIds: ['perm-1', 'perm-2'],
+};
+const PERMISO: Datos = { id: 'perm-9', code: 'EXPORT_REPORTS', description: 'Exportar reportes', active: true };
+
+/** Un evento por cada combinación que registra el backend, más los casos raros (sin sesión, autor desconocido). */
+export const MOCK_EVENTOS: readonly AuditEventResponseDTO[] = [
+  evento('2026-03-10T11:20:00.120000', 'usr-1', 'PROCEDURE_TEMPLATE', 'CREATE', null, PLANTILLA),
+  evento('2026-03-10T11:45:00.320000', 'usr-1', 'PROCEDURE_TEMPLATE', 'UPDATE', PLANTILLA, PLANTILLA_EDITADA),
+  evento('2026-03-11T12:10:00.005000', 'usr-1', 'USER_ROLE_ASSIGNMENT', 'ASSIGN', null, {
+    id: 'asg-1', userId: 'usr-4', roleId: 'rol-4', organismId: 'org-1', effectiveFrom: '2026-03-11', effectiveTo: null,
+  }),
+  evento('2026-03-11T12:10:00.009000', 'usr-1', 'USER', 'CREATE', null, CUENTA),
+  evento('2026-03-12T13:00:00.500000', 'usr-4', 'ORGANISM_PROCEDURE_LOCATION', 'CREATE', null, FICHA),
+  evento('2026-03-12T14:30:00.100000', 'usr-4', 'ORGANISM_PROCEDURE_LOCATION', 'UPDATE', FICHA, EN_REVISION),
+  evento('2026-03-13T15:00:00.700000', 'usr-2', 'ORGANISM_PROCEDURE_LOCATION', 'REJECT', EN_REVISION, RECHAZADA),
+  evento('2026-03-14T01:15:00.250000', 'usr-4', 'ORGANISM_PROCEDURE_LOCATION', 'UPDATE', RECHAZADA, CORREGIDA),
+  evento('2026-03-16T12:00:00.000000', 'usr-2', 'ORGANISM_PROCEDURE_LOCATION', 'PUBLISH', CORREGIDA, PUBLICADA),
+  evento('2026-03-18T16:40:00.800000', 'usr-1', 'ROLE', 'CREATE', null, ROL),
+  evento('2026-03-18T16:55:00.800000', 'usr-1', 'ROLE', 'UPDATE', ROL, { ...ROL, permissionIds: ['perm-2', 'perm-3'] }),
+  evento('2026-03-19T10:05:00.440000', 'usr-1', 'PERMISSION', 'CREATE', null, PERMISO),
+  evento('2026-03-19T10:20:00.440000', 'usr-1', 'PERMISSION', 'DELETE', PERMISO, null),
+  evento('2026-03-20T18:30:00.610000', null, 'USER', 'CREATE', null, CUENTA_PUBLICA),
+  evento('2026-03-21T13:10:00.910000', 'usr-1', 'USER', 'STATUS_CHANGE', CUENTA, { ...CUENTA, accountActive: false }),
+  evento('2026-03-24T12:00:00.300000', 'usr-9', 'ORGANISM_PROCEDURE_LOCATION', 'UNPUBLISH', PUBLICADA, DESPUBLICADA),
+  evento('2026-03-25T09:15:00.300000', 'usr-2', 'ORGANISM_PROCEDURE_LOCATION', 'DELETE', DESPUBLICADA, {
+    ...DESPUBLICADA, active: false, currentVersionNumber: 7,
+  }),
 ];

@@ -1,51 +1,111 @@
-<ng-template appPageActions>
-  @if (hasFilters()) {
-    <button mat-stroked-button (click)="clearFilters()">
-      <i class="ph ph-x-circle" aria-hidden="true"></i> Limpiar filtros
-    </button>
-  }
-</ng-template>
+@if (fuenteSimulada) {
+  <div class="form-aviso" role="note">
+    <i class="ph ph-warning" aria-hidden="true"></i>
+    <p>Estos registros son de ejemplo: en este entorno la auditoría todavía no está conectada al servidor.</p>
+  </div>
+}
 
-@if ((pagina$ | async) ?? paginaVacia; as pagina) {
-<!-- Toolbar de lista (well): una sola fila = búsqueda + select de acción + contador. Sin fila de chips: no hay otro
-     filtro, y una fila vacía igual sumaba su separación al alto del toolbar. -->
+@if (vista$ | async; as vista) {
+<!-- Los filtros son los que resuelve el servidor sobre todos los eventos. Sin buscador: el backend no busca por texto. -->
 <div class="list-toolbar list-toolbar--stacked">
   <form [formGroup]="filterForm" class="list-toolbar__row">
-    <app-list-search [atajoFoco]="true"
-      [control]="filterForm.controls.search"
-      placeholder="Buscar por trámite o usuario…"
-      ariaLabel="Buscar registros de auditoría por trámite o por usuario">
-    </app-list-search>
-
-    <mat-form-field appearance="outline" class="filter-select" subscriptSizing="dynamic">
-      <mat-select formControlName="accion" aria-label="Filtrar por acción">
-        <mat-option value="">Todas las acciones</mat-option>
-        @for (a of acciones; track a.value) {
-          <mat-option [value]="a.value">{{ a.label }}</mat-option>
+    <mat-form-field appearance="outline" class="auditlist-filtro" subscriptSizing="dynamic">
+      <mat-select id="auditlist-tipo" formControlName="tipo" aria-label="Filtrar por tipo de registro">
+        <mat-option value="">Todos los tipos</mat-option>
+        @for (op of tipos; track op.codigo) {
+          <mat-option [value]="op.codigo">{{ op.nombre }}</mat-option>
         }
       </mat-select>
     </mat-form-field>
 
-    <span class="list-toolbar__count list-toolbar__count--end">{{ pagina.total }} registros</span>
+    <mat-form-field appearance="outline" class="auditlist-filtro" subscriptSizing="dynamic">
+      <mat-select id="auditlist-accion" formControlName="accion" aria-label="Filtrar por acción">
+        <mat-option value="">Todas las acciones</mat-option>
+        @for (op of acciones; track op.codigo) {
+          <mat-option [value]="op.codigo">{{ op.nombre }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="auditlist-filtro auditlist-filtro--usuario" subscriptSizing="dynamic">
+      <mat-select id="auditlist-actorId" formControlName="actorId" aria-label="Filtrar por usuario">
+        <mat-option value="">Todos los usuarios</mat-option>
+        @for (actor of vista.actores; track actor.id) {
+          <mat-option [value]="actor.id">{{ actor.email }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="auditlist-filtro" subscriptSizing="dynamic">
+      <mat-label>Desde</mat-label>
+      <input matInput id="auditlist-desde" formControlName="desde" [matDatepicker]="pickerDesde" placeholder="DD/MM/AAAA"
+        autocomplete="off" aria-describedby="auditlist-rango">
+      <mat-datepicker-toggle matIconSuffix [for]="pickerDesde" aria-label="Elegir la fecha desde">
+        <i matDatepickerToggleIcon class="ph ph-calendar-blank" aria-hidden="true"></i>
+      </mat-datepicker-toggle>
+      <mat-datepicker #pickerDesde></mat-datepicker>
+      <mat-error>Escribí una fecha válida (DD/MM/AAAA).</mat-error>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="auditlist-filtro" subscriptSizing="dynamic">
+      <mat-label>Hasta</mat-label>
+      <input matInput id="auditlist-hasta" formControlName="hasta" [matDatepicker]="pickerHasta" placeholder="DD/MM/AAAA"
+        autocomplete="off" aria-describedby="auditlist-rango">
+      <mat-datepicker-toggle matIconSuffix [for]="pickerHasta" aria-label="Elegir la fecha hasta">
+        <i matDatepickerToggleIcon class="ph ph-calendar-blank" aria-hidden="true"></i>
+      </mat-datepicker-toggle>
+      <mat-datepicker #pickerHasta></mat-datepicker>
+      <mat-error>Escribí una fecha válida (DD/MM/AAAA).</mat-error>
+    </mat-form-field>
+
+    <span class="list-toolbar__count list-toolbar__count--end" aria-live="polite">{{ vista.contador }}</span>
   </form>
+  <p class="auditlist-rango" id="auditlist-rango" aria-live="polite">{{ filterForm.hasError('rangoInvertido') ? '«Desde» no puede ser posterior a «Hasta». Corregí una de las dos fechas para filtrar.' : '' }}</p>
 </div>
 
+@if (vista.sinActores) {
+  <div class="form-aviso auditlist-aviso" role="alert">
+    <i class="ph ph-warning" aria-hidden="true"></i>
+    <p class="auditlist-aviso__texto">No pudimos cargar los usuarios: los registros no muestran quién hizo cada acción y no se puede filtrar por usuario.</p>
+    <button type="button" mat-button color="primary" (click)="reintentarActores()">
+      <i class="ph ph-arrow-clockwise" aria-hidden="true"></i> Reintentar
+    </button>
+  </div>
+}
+
+@if (vista.hayFiltros) {
+  <app-active-filters [filtros]="vista.filtrosActivos" (quitar)="quitarFiltro($event)" (limpiar)="limpiarFiltros()"></app-active-filters>
+}
+
+<section #resultados class="auditlist-resultados" tabindex="-1" aria-label="Registros de auditoría">
 <app-shared-table
-    [data]="pagina.registros"
+    [data]="vista.filas"
     [columns]="columns"
-    [loading]="loading"
-    [error]="error"
+    [loading]="vista.cargando"
+    [error]="vista.error"
     errorTitle="No pudimos cargar la auditoría"
     errorMessage="Revisá tu conexión e intentá de nuevo. Si sigue, avisá a Soporte."
-    (retry)="loadData()"
+    (retry)="reintentar()"
     [paginated]="true"
-    [totalItems]="pagina.total"
-    [pageSize]="pageSize"
-    [pageIndex]="currentPage"
+    [totalItems]="vista.total"
+    [pageSize]="vista.tamano"
+    [pageIndex]="vista.pagina"
+    (pageChange)="onPageChange($event)"
+    [emptyTitle]="vista.hayFiltros ? 'Sin resultados' : 'Todavía no hay registros'"
+    [emptyMessage]="vista.hayFiltros ? 'Ningún registro de auditoría coincide con todos los filtros.' : 'Acá van a aparecer los cambios en plantillas, fichas, usuarios, roles y permisos.'"
+    [emptyActionLabel]="vista.hayFiltros ? 'Limpiar filtros' : ''"
+    emptyActionIcon="x"
+    (emptyAction)="limpiarFiltros()"
+    emptyIcon="clock-counter-clockwise">
 
-    emptyMessage="No se encontraron registros de auditoría"
-    emptyIcon="clock-counter-clockwise"
-    (pageChange)="onPageChange($event)">
+    <ng-template appTableCell="registro" let-row>
+        <div class="cell-name">
+            <span class="cell-name__principal auditlist-corta">{{ row.registro }}</span>
+            <span class="cell-name__meta cell-name__meta--visible">{{ row.tipoNombre }}</span>
+            <!-- En mobile las columnas Usuario y Fecha se ocultan: acá no se pierden. -->
+            <span class="cell-name__meta auditlist-corta">{{ row.actor }} · {{ (row.fecha | date:'dd/MM/yyyy HH:mm') ?? 'Sin fecha' }}</span>
+        </div>
+    </ng-template>
 
     <ng-template appTableCell="accion" let-row>
         <span class="pill pill--{{ row.accion | accionLabel:'tone' }}">
@@ -54,25 +114,18 @@
         </span>
     </ng-template>
 
-    <ng-template appTableCell="tramite" let-row>
-        <strong>{{ row.tramiteTitulo }}</strong>
-    </ng-template>
-
-    <ng-template appTableCell="usuario" let-row>
-        {{ row.usuarioNombre }}
-    </ng-template>
-
     <ng-template appTableCell="fecha" let-row>
-        {{ row.fechaAccion | date:'dd/MM/yyyy HH:mm' }}
+        {{ (row.fecha | date:'dd/MM/yyyy HH:mm') ?? 'Sin fecha' }}
     </ng-template>
 
     <ng-template appTableCell="detalle" let-row>
-        <button type="button" class="row-action row-action--icon" matTooltip="Ver detalle de cambios"
-                [attr.aria-label]="'Ver detalle de ' + (row.accion | accionLabel | lowercase) + ' de ' + row.tramiteTitulo"
+        <button type="button" class="row-action row-action--icon" matTooltip="Ver detalle"
+                [attr.aria-label]="'Ver detalle de ' + (row.accion | accionLabel | lowercase) + ' de ' + row.registro"
                 (click)="onViewDetail(row)">
             <i class="ph ph-eye" aria-hidden="true"></i>
         </button>
     </ng-template>
 
 </app-shared-table>
+</section>
 }
