@@ -8,8 +8,10 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltip } from '@angular/material/tooltip';
-import { Observable, Subject, of, throwError } from 'rxjs';
+import { NEVER, Observable, Subject, of, throwError } from 'rxjs';
+import { VigenciaInvertidaError } from '@core/utils/vigencia.utils';
 import { AdopcionVM, AdopcionesFacade } from '@features/adopciones';
+import { AsignacionesFacade } from '@features/asignaciones';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import { pulsarEnConfirmacion, tituloDeConfirmacion } from '@shared/components/confirm-dialog/testing/confirmacion.testing';
 import { DynamicFormComponent } from '@shared/components/dynamic-form/dynamic-form.component';
@@ -29,7 +31,7 @@ class HasPermissionStub {
 }
 
 const ADOPCION: AdopcionVM = {
-  id: 'a-1', plantillaId: 'p-1', organismoId: 'o-1', organismoTitularId: null, habilitada: true,
+  id: 'a-1', asignacionId: 'as-1', plantillaId: 'p-1', organismoId: 'o-1', organismoTitularId: null, habilitada: true,
   vigenteDesde: new Date(2026, 0, 10, 8, 30), vigenteHasta: null,
   plantillaTitulo: 'Obtener la licencia de conducir', organismoNombre: 'Municipalidad de Posadas',
   vigente: true, estadoVigencia: 'vigente',
@@ -78,6 +80,7 @@ describe('AdopcionDetailComponent', () => {
       providers: [
         provideRouter([]),
         { provide: AdopcionesFacade, useValue: facade },
+        { provide: AsignacionesFacade, useValue: { getDetalle: () => NEVER } },
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'a-1' })) } },
       ],
     }).overrideComponent(AdopcionDetailComponent, {
@@ -113,6 +116,18 @@ describe('AdopcionDetailComponent', () => {
       expect(form().getRawValue()).toEqual({ vigenteDesde: new Date(2026, 0, 10), vigenteHasta: '' });
       expect(form().pristine).toBeTrue();
       expect(componente().tieneCambiosSinGuardar()).toBeFalse();
+    });
+
+    it('sin título (asignación vencida o revocada) lo dice, sin el id y sin ofrecer una plantilla que daría 404', () => {
+      crear(of({ ...ADOPCION, plantillaTitulo: null }), ['READ_PROCEDURE']);
+      expect(el().querySelector('app-membrete')!.textContent).toContain('Trámite sin nombre disponible');
+      expect(el().textContent).not.toContain('p-1');
+      expect(el().textContent).not.toContain('Ver plantilla');
+    });
+
+    it('con título ofrece ver la plantilla', () => {
+      crear(of(ADOPCION), ['READ_PROCEDURE']);
+      expect(el().textContent).toContain('Ver plantilla');
     });
 
     it('si la carga falla ofrece reintentar o ir al listado', () => {
@@ -165,7 +180,7 @@ describe('AdopcionDetailComponent', () => {
       expect(el().querySelector('.form-error-banner[role="group"]')!.textContent).toContain('Vigente desde (Es obligatoria)');
     });
 
-    it('guarda con PUT total, avisa y muestra lo guardado sin volver a pedirlo', fakeAsync(() => {
+    it('manda solo la fecha que se tocó, avisa y muestra lo guardado sin volver a pedirlo', fakeAsync(() => {
       const guardada: AdopcionVM = { ...ADOPCION, vigenteHasta: new Date(2026, 5, 30, 23, 59, 59) };
       facade.update.and.returnValue(of(guardada));
       cambiar('vigenteHasta', new Date(2026, 5, 30));
@@ -175,9 +190,8 @@ describe('AdopcionDetailComponent', () => {
       fixture.detectChanges();
 
       expect(facade.update).toHaveBeenCalledOnceWith('a-1', {
-        plantillaId: 'p-1', organismoId: 'o-1', organismoTitularId: null, habilitada: true,
-        // Lo que no se tocó viaja con su hora original; lo editado, al borde de su día.
-        vigenteDesde: new Date(2026, 0, 10, 8, 30), vigenteHasta: new Date(2026, 5, 30, 23, 59, 59),
+        // El resto lo relee el facade; lo editado va al borde de su día.
+        vigenteHasta: new Date(2026, 5, 30, 23, 59, 59),
       });
       expect(avisos).toHaveBeenCalledOnceWith('Cambios guardados', 'OK', { duration: 3000, panelClass: 'snackbar-success' });
       expect(facade.getDetalle).toHaveBeenCalledTimes(1);
@@ -322,7 +336,7 @@ describe('AdopcionDetailComponent', () => {
       facade.update.and.returnValue(of(ADOPCION));
       cambiar('vigenteHasta', FIN);
       enviar();
-      expect(facade.update.calls.mostRecent().args[1].habilitada).toBeTrue();
+      expect(facade.update.calls.mostRecent().args[1].habilitada).toBeUndefined();
     });
 
     it('"Descartar" vuelve a los valores guardados y deja el formulario sin cambios', async () => {
@@ -442,7 +456,7 @@ describe('AdopcionDetailComponent', () => {
           .toContain('Las fichas despublicadas no vuelven al portal');
       });
 
-      it('guarda reenviando la vigencia con sus horas, lo dice, saca el interruptor y no pierde el foco', async () => {
+      it('guarda sin mandar las fechas, lo dice, saca el interruptor y no pierde el foco', async () => {
         facade.update.and.returnValue(of(ADOPCION));
         cambiar('habilitada', true);
         const guardar = boton('Guardar cambios');
@@ -451,10 +465,7 @@ describe('AdopcionDetailComponent', () => {
         await asentar();
         await asentar();
 
-        expect(facade.update).toHaveBeenCalledOnceWith('a-1', {
-          plantillaId: 'p-1', organismoId: 'o-1', organismoTitularId: null, habilitada: true,
-          vigenteDesde: new Date(2026, 0, 10, 8, 30), vigenteHasta: null,
-        });
+        expect(facade.update).toHaveBeenCalledOnceWith('a-1', { habilitada: true });
         expect(avisos.calls.mostRecent().args[0]).toBe('Trámite del organismo habilitado');
         expect(el().querySelector('mat-slide-toggle')).toBeNull();
         expect(form().pristine).toBeTrue();
@@ -465,7 +476,7 @@ describe('AdopcionDetailComponent', () => {
         facade.update.and.returnValue(of(DESHABILITADA));
         cambiar('vigenteHasta', FIN);
         enviar();
-        expect(facade.update.calls.mostRecent().args[1].habilitada).toBeFalse();
+        expect(facade.update.calls.mostRecent().args[1].habilitada).toBeUndefined();
       });
     });
 
@@ -483,6 +494,71 @@ describe('AdopcionDetailComponent', () => {
       expect(banner).toContain('Ya hay una adopción vigente de este trámite en el organismo para ese período.');
       expect(banner).not.toContain('crudo');
     }));
+
+    it('si las fechas quedan invertidas porque otra persona cambió la otra, lo dice', fakeAsync(() => {
+      crear(of(ADOPCION));
+      facade.update.and.returnValue(throwError(() => new VigenciaInvertidaError(ADOPCION)));
+      cambiar('vigenteHasta', FIN);
+
+      enviar();
+      flush();
+      fixture.detectChanges();
+
+      expect(el().querySelector('app-form-error-banner')!.textContent).toContain('Otra persona cambió la vigencia de este trámite');
+    }));
+
+    it('sin asignación vigente (4073) dice que primero hay que ajustarla', fakeAsync(() => {
+      crear(of(ADOPCION));
+      const message = 'El objeto ProcedureTemplateAssignment con el identificador x-1 no existe.';
+      facade.update.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404, error: { code: 4073, message } })));
+      cambiar('vigenteHasta', FIN);
+
+      enviar();
+      flush();
+      fixture.detectChanges();
+
+      const banner = el().querySelector('app-form-error-banner')!.textContent!;
+      expect(banner).toContain('Primero ajustá esa asignación y después volvé a guardar');
+      expect(banner).not.toContain('x-1');
+    }));
+
+    it('fechas: mal escrita, "desde" vacía y "hasta" anterior, cada una con su texto', async () => {
+      crear(of(ADOPCION));
+      await asentar();
+      const tipear = (campo: string, valor: string): void => {
+        const input = el().querySelector<HTMLInputElement>(`#${campo}`)!;
+        input.value = valor;
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new Event('blur'));
+        fixture.detectChanges();
+      };
+      const errores = (): string[] => Array.from(el().querySelectorAll('mat-error, .form-field__error'))
+        .map((e) => e.textContent!.replace(/\s+/g, ' ').trim()).filter(Boolean);
+
+      tipear('vigenteDesde', '31/02/2026');
+      expect(errores()).toEqual(['Escribí la fecha como DD/MM/AAAA']);
+      tipear('vigenteDesde', '');
+      expect(errores()).toEqual(['Es obligatoria']);
+      tipear('vigenteDesde', '10/03/2026');
+      tipear('vigenteHasta', '09/03/2026');
+      expect(errores()).toEqual(['No puede ser anterior a la fecha de inicio']);
+      tipear('vigenteHasta', '10/03/2026');
+      expect(errores()).toEqual([]);
+      // Mover el inicio revalida el fin, y lo muestra aunque no se lo haya tocado de nuevo.
+      tipear('vigenteDesde', '11/03/2026');
+      expect(errores()).toEqual(['No puede ser anterior a la fecha de inicio']);
+    });
+
+    it('"Quitar la fecha de fin" aparece con una fecha cargada y la vacía', async () => {
+      crear(of({ ...ADOPCION, vigenteHasta: FIN }));
+      await asentar();
+      const quitar = el().querySelector<HTMLButtonElement>('.date-field__quitar')!;
+      expect(quitar.textContent!.trim()).toBe('Quitar la fecha de fin');
+      quitar.click();
+      fixture.detectChanges();
+      expect(form().get('vigenteHasta')!.value).toBeNull();
+      expect(el().querySelector('.date-field__quitar')).toBeNull();
+    });
 
     it('mientras guarda, el guard de salida no pregunta', fakeAsync(() => {
       crear(of(ADOPCION));

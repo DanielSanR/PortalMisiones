@@ -63,7 +63,8 @@ export interface FormDialogData<R = unknown> {
    * el array ni se pierde el foco).
    */
   alCambiar?: (valor: Record<string, unknown>) => FieldConfig[] | null;
-  guardar: (valor: Record<string, unknown>) => Observable<R>;
+  /** `form`: para saber qué campos se tocaron (`dirty`), cuando solo se manda eso. */
+  guardar: (valor: Record<string, unknown>, form?: FormGroup) => Observable<R>;
   /** Marca el rechazo en su campo y devuelve el texto del banner. Por defecto, el mensaje del backend. */
   errorDeGuardado?: (err: unknown, form: FormGroup | undefined) => string;
 }
@@ -198,7 +199,7 @@ export class FormDialogComponent implements OnInit {
     // guardado y tiene que liberar el formulario.
     let guardado: unknown;
     try {
-      guardado = await unaVez(this.data.guardar(valor), this.destroyRef);
+      guardado = await unaVez(this.data.guardar(valor, this.dynamicForm?.form), this.destroyRef);
     } catch (err: unknown) {
       if (esPantallaDestruida(err)) return;
       this.guardando = false;

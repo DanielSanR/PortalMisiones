@@ -2,14 +2,15 @@
 
     py -3.12 e2e/tramos/03_adopciones_y_usuarios.py
 
-Prepara por API dos trámites del organismo con sus fichas y un usuario por rol; después opera la UI y confirma por API.
+Los casos de adopciones van como SUPERADMIN: editar y deshabilitar exigen alcance global (lo que ve el organismo está en
+`07_permisos_adopcion.py`). Prepara por API dos trámites del organismo con sus fichas y un usuario por rol; después opera la UI y confirma por API.
 """
 import re
 
 from playwright.sync_api import Locator, Page, expect
 
 from comun import (
-    ADMIN_BACKOFFICE, ADMIN_ORGANISMO, CLAVE, ORGANISMO_SILICON, SUPERADMIN, Api, Corrida, accion, adoptar, confirmar, contenido,
+    ADMIN_BACKOFFICE, ADMIN_ORGANISMO, CLAVE, ORGANISMO_SILICON, SUPERADMIN, Api, Corrida, accion, adoptar, buscar_en_lista, confirmar, contenido,
     crear_ficha, crear_plantilla, crear_usuario, cuerpo_ficha, dialogo, ir, plano,
 )
 
@@ -49,7 +50,7 @@ def por_menu(p: Page, nombre: str) -> None:
 def buscar(p: Page, texto: str) -> None:
     """Espera a que la lista cargue antes de escribir, y filtra."""
     expect(contenido(p).locator("tbody tr").first).to_be_visible()
-    p.locator(".list-search__input").fill(texto)
+    buscar_en_lista(p, texto)
 
 
 def fila(p: Page, *textos: str) -> Locator:
@@ -100,7 +101,7 @@ def casos_adopciones(c: Corrida, sa: Api, ao: Api) -> None:
     ao.ok("PUT", f"{FICHAS}/{inactiva}", cuerpo_ficha(trabada, loc[0]["id"], f"ren-{s}-ina", active=False))
     assert ficha(ao, inactiva)[0] == "PUBLICADO", "el backend ya no deja publicada una ficha que se desactiva"
 
-    p = c.pagina(ADMIN_ORGANISMO)
+    p = c.pagina(SUPERADMIN)
 
     with c.caso("ADOP-01", "El detalle de un trámite habilitado no ofrece apagarlo desde el formulario"):
         ir(p, "/dashboard/tramites/fichas")  # deja las fichas en memoria: ADOP-03 comprueba que no queden viejas
@@ -164,11 +165,11 @@ def casos_adopciones(c: Corrida, sa: Api, ao: Api) -> None:
         expect(fila(p, trabada_titulo).locator(".row-action--icon")).to_be_focused()
         assert habilitada(ao, trabada)
         assert (ficha(ao, inactiva)[0], ficha(ao, activa)) == ("PUBLICADO", ("PUBLICADO", 3))
-        estado, res = ao.pedir("DELETE", f"{ADOPCIONES}/{trabada}")
+        estado, res = sa.pedir("DELETE", f"{ADOPCIONES}/{trabada}")
         assert (estado, res.get("code")) == (409, 4077), res
 
     with c.caso("ADOP-06", "Lo que dice ese texto lo destraba, también con el trámite vencido"):
-        ao.ok("PUT", f"{ADOPCIONES}/{trabada}", {
+        sa.ok("PUT", f"{ADOPCIONES}/{trabada}", {
             "procedureTemplateId": plantilla_trabada, "organismId": ORGANISMO_SILICON, "enabled": True,
             "effectiveFrom": "2026-01-01T00:00:00", "effectiveTo": "2026-02-01T00:00:00"})
         # Vencido, guardar la ficha no es una salida: el backend exige el trámite vigente.

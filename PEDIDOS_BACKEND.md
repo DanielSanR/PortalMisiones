@@ -1,7 +1,12 @@
 # Pedidos del backoffice al backend — Portal Provincial de Trámites (Misiones)
 
-**Fecha:** 2026-12-14 · **Backend relevado:** `origin/dev` @ `cd1c702` (2026-12-10; código, migraciones hasta `V2.35`, y ejecución local en Docker). Staging sigue en `586b670` (`origin/staging` @ `0a555df`) · **Contacto:** Daniel Romero (frontend backoffice)
+**Fecha:** 2026-12-16 · **Backend relevado:** `origin/dev` @ `c47c980` (2026-12-16; código, migraciones hasta `V2.36`, y ejecución local en Docker). Staging tiene `cd1c702` · **Contacto:** Daniel Romero (frontend backoffice)
 
+> **Auditoría 2026-12-16 (`c47c980`, asignación de plantillas):** nuevos **G-44** (adoptar responde 500) y **G-45** (ajustes de
+> contrato). **G-3** pasa a bloquear: ADMIN_BACKOFFICE puede asignar pero no ver a qué organismo. **G-41** alcanza también a
+> revocar una asignación. Ningún otro pedido cambió. En staging: OPS-1 cumplido para `cd1c702`, y **G-40** visto ahí: con
+> SUPERADMIN, `GET /api/user` responde 403 `4029`.
+>
 > **Auditoría 2026-12-14:** se revisaron los 20 commits de `dev` entre `586b670` y `cd1c702` (`V2.32` a `V2.35`) y se
 > probaron contra un backend local en Docker con base propia (`e2e/backend-local/`, scripts en `e2e/tramos/`). En los
 > bloques de esta fecha, "probado" quiere decir ejecutado ahí; "leído en el código", no ejecutado.
@@ -139,17 +144,19 @@ no ejecutado" = todavía no se probó contra un backend levantado. "Probado (loc
 | **G-36** 🆕 | `/api/audit` y `/api/analytics/*` responden **500 siempre** en Postgres: parámetros nulos sin tipo | 🔴 bloquea | bug | ⬜ probado (local); arreglo probado en `e2e/backend-local/consultas-postgres.patch` | Auditoría y analítica reales en staging y prod |
 | **G-37** 🆕 | `/api/analytics/*` no aplica el alcance: ADMIN_ORGANIZATION lee los datos de cualquier organismo | 🔴 seguridad | bug (autorización) | ⬜ probado (local) | Mostrarle a cada organismo solo lo suyo |
 | **G-40** 🆕 | Un solo usuario sin rol vigente hace fallar todo `GET /api/user` con 403 `4029` para SA y AB | 🔴 bloquea | bug | ⬜ probado (local) | Que el listado de usuarios no dependa de un dato roto |
+| **G-44** 🆕 | Adoptar una asignación responde 500 si se pisa con otro trámite o si dos personas adoptan a la vez | 🟡 importante | bug | ⬜ probado (local) | Decir qué pasó en vez de un error genérico |
+| **G-45** 🆕 | Asignaciones: el `PUT` sin `assignmentId` elige mal, AO y AGENT traen permisos que se rechazan siempre, y menores | 🟡 importante | bug + contrato | ⬜ probado (local) | Gatear por permiso sin excepciones por alcance |
 | **G-38** 🆕 | `top-procedures` siempre vacío: lee `metric_events`, que nadie escribe | 🟡 importante | bug | ⬜ probado (local) | "Trámites más consultados" del Inicio |
 | **G-39** 🆕 | `frequent-searches` con `organismId` siempre vacío: nadie llama `assignSearchResult` | 🟡 importante | bug | ⬜ probado (local) | "Búsquedas frecuentes" para ADMIN_ORGANIZATION |
 | **G-41** 🆕 | Una ficha publicada e inactiva bloquea la baja de su adopción (409 `4077`) | 🟡 importante | bug | ⬜ probado (local) | Deshabilitar un trámite en un solo paso |
 | **G-42** 🆕 | Menores: volver a moderar no da conflicto, `rejectionReason` se arrastra, acciones sin auditar, `scopeType` en dos formatos | 🔵 mejora | contrato | ⬜ | Datos consistentes sin excepciones en el cliente |
 | **G-43** 🆕 | Límite de intentos por IP con `getRemoteAddr()`: detrás de un proxy todos comparten la misma | 🟡 a confirmar | bug + ops | ⬜ leído en el código | Que una persona no deje sin login a las demás |
-| **OPS-1** | Desplegar `dev` en staging (merge `dev` → `staging`) | 🔴 bloquea | ops | ⬜ **reabierto el 2026-12-14**: staging sigue en `586b670`; faltan 20 commits y `V2.32` a `V2.35`. Historial: cumplido el 2026-11-16 (`58d383a`) y el 2026-11-19 (`586b670`) | Rechazo, historial, moderación de opiniones, rol en usuarios y límite de intentos online |
+| **OPS-1** | Desplegar `dev` en staging (merge `dev` → `staging`) | 🔴 bloquea | ops | 🟠 `cd1c702` ya está en staging (comprobado el 2026-12-16); falta `c47c980` (`V2.36`). Historial: cumplido el 2026-11-16 (`58d383a`) y el 2026-11-19 (`586b670`) | Rechazo, historial, moderación de opiniones, rol en usuarios y límite de intentos online |
 | **G-13** | Borrado definitivo de usuario siempre falla (500): FK `RESTRICT` de `user_role_assignments`; además el `UserResponseDTO` no trae nombre, apellido ni organismo | 🔴 bloquea | bug | 🟠 `role` y `activeAssignments` resueltos en los `GET` (`f7c1141`, probado en local). Siguen: borrado definitivo (leído en el código, sin cambios) y nombre, apellido y organismo | "Eliminar definitivamente" de usuarios (BO-3) y nombre y organismo en el listado y el detalle |
 | **G-20** | No se puede cambiar el rol de un usuario existente: `role-assignments` siempre da 409 `4081` y no hay cómo cerrar una asignación | 🔴 bloquea | bug + feature | ⬜ (backend lo tiene en Taiga, refs 42 y 43) | Asignar o cambiar rol desde el detalle del usuario (BO-24) |
 | **G-23** | `assignable_by_org_admin` es `FALSE` para todos los roles: ADMIN_ORGANIZATION no puede crear usuarios ni asignar roles | 🟡 importante | bug (seed) | ⬜ sin cambios en `cd1c702`: AO recibe 403 `4029` al crear un AGENT. Confirmado en ejecución el 2026-11-20 (`GET /api/role/allowed` → `[]`) | Alta de usuarios por el administrador del organismo |
-| **G-3** | Permisos de lectura para AO y AGENT (`READ_PROCEDURE`, `READ_ADOPTION`) y `READ_ORGANISM` para quien adopta | 🟡 importante | contrato (seed) | 🟠 AO tiene `READ_PROCEDURE` (`V2.31`, `fb13104` · en staging desde el 2026-11-19 · confirmado en ejecución el 2026-11-20); falta `READ_PROCEDURE` para AGENT y `READ_ORGANISM` para AB | AB elige organismo; AGENT ve de qué trámite es cada ficha |
-| **G-4** | Transiciones inválidas como 4xx + endpoint "rechazar" | 🟡 importante | bug + feature | ✅ `30d7d4d` (`V2.35`) · probado (local) · falta en staging. `reject` con motivo; `return-to-draft` descartado: `DESPUBLICADO` es final | Bandeja de revisión completa |
+| **G-3** | Permisos de lectura para AO y AGENT (`READ_PROCEDURE`, `READ_ADOPTION`) y `READ_ORGANISM` para quien asigna (ADMIN_BACKOFFICE recibe 403 en `GET /api/organism`) | 🔴 bloquea | contrato (seed) | 🟠 AO tiene `READ_PROCEDURE` (`V2.31`, `fb13104` · en staging desde el 2026-11-19 · confirmado en ejecución el 2026-11-20); falta `READ_PROCEDURE` para AGENT y `READ_ORGANISM` para AB | AB elige organismo; AGENT ve de qué trámite es cada ficha |
+| **G-4** | Transiciones inválidas como 4xx + endpoint "rechazar" | 🟡 importante | bug + feature | ✅ `30d7d4d` (`V2.35`) · probado (local) · en staging desde `cd1c702`. `reject` con motivo; `return-to-draft` descartado: `DESPUBLICADO` es final | Bandeja de revisión completa |
 | **G-5 / D-3** | Definir quién publica; AB sin `READ_VARIANT`/`PUBLISH_VARIANT` | 🟡 importante | contrato (seed + doc) | ⬜ sin cambios en la matriz, y más visible: AB modera opiniones (`MODERATE_FEEDBACK`) pero recibe 403 en fichas y organismos, así que no sabe de qué son (probado, local) | Bandeja de publicación para AB, puntos de atención para AB y textos de la UI |
 | **G-9** | Unicidad de ficha (adopción + localidad) y de slug; cascada de vigencia | 🟡 importante | bug | 🟠 resuelto en `cd1c702`, probado (local): unicidad solo entre activas, slug único en la provincia, 409 `4072`, y cascada con el `DELETE`. Falta: cascada por `PUT` con `enabled: false` y por vencimiento, y un campo que diga cuál de los dos chocó | Evitar fichas duplicadas; que el estado del backoffice coincida con lo que ve el ciudadano |
 | **G-24** | AGENT conserva `UPDATE_ADOPTION` (un `PUT` con `enabled: false` equivale al `DELETE` que `V2.30` le quitó) y el `DELETE` de la ficha exige `UPDATE_VARIANT` | 🟡 importante | bug (autorización) | ⬜ | Que la UI y la API coincidan en qué puede hacer un AGENT |
@@ -1105,6 +1112,10 @@ fichas inactivas y la creación de fichas/puntos sobre padres deshabilitados o v
 ---
 
 ## OPS-1 · Desplegar `dev` en staging
+
+> **Estado 2026-12-16:** 🟠 `cd1c702` está en staging: responden la moderación de feedback, las versiones de ficha y el motivo de
+> rechazo (solo lecturas). Falta `c47c980` (`V2.36`), que necesita el front de `feat/asignacion-plantillas`. Si ese backend sube
+> antes que el front, nadie puede adoptar ni, con alcance de organismo, editar un trámite. Lo que sigue es historial.
 
 > **Estado 2026-12-14:** ⬜ **Reabierto.** `origin/staging` sigue en `0a555df` (contiene `586b670`) y `dev` avanzó 20 commits,
 > hasta `cd1c702`, con cuatro migraciones (`V2.32` a `V2.35`). El front de `feat/alinear-backend-cd1c702` **requiere
@@ -2519,6 +2530,9 @@ la ficha asociada a la búsqueda (`search.organismProcedureLocationId`), y ese d
 
 ## G-40 · Un usuario sin rol vigente hace fallar todo el listado de usuarios
 
+> **2026-12-16:** en staging, con SUPERADMIN, `GET /api/user` responde 403 `4029`, la misma respuesta de este caso. Falta encontrar
+> la cuenta sin rol vigente (requiere mirar la base).
+
 **Prioridad:** 🔴 bloquea · **Tipo:** bug · **Probado** el 2026-12-14 contra `cd1c702`. Nuevo con `f7c1141` (G-13).
 
 **Problema** — basta una cuenta sin rol vigente para que SUPERADMIN y ADMIN_BACKOFFICE reciban, en lugar de la lista:
@@ -2610,6 +2624,46 @@ reinicio lo borra.
 
 ---
 
+## G-44 · Adoptar una asignación puede responder 500
+
+**Prioridad:** 🟡 importante · **Tipo:** bug · **Probado** el 2026-12-16 contra `c47c980` (local).
+
+**Problema** — `POST /api/procedure-template-assignment/{id}/adopt` solo mira si ESA asignación ya está adoptada. Lo demás lo frena la
+base y sale como 500 `{ "code": 5000 }`, en vez del 409 `4080`:
+1. **Otro trámite habilitado de la misma plantilla y organismo, con un período que se pisa.** Asignar A sin fin y adoptarla; `PUT` de A
+   con `effectiveTo: 2026-06-01` (el trámite sigue sin fin); `POST` de B desde `2026-07-01` → 201; adoptar B → 500
+   (`ex_organism_procedure_active_validity`).
+2. **Dos personas adoptan a la vez.** Tres de cinco intentos simultáneos: 201 para una y 500 para la otra
+   (`uk_enabled_adoption_assignment`, según el código). Nunca se crean dos.
+
+**Qué se necesita** — que `adopt` valide el solapamiento igual que el alta de la adopción, y que la violación de esas dos restricciones
+responda 409 `4080`. Conviene distinguir "esta asignación ya está adoptada" de "se pisa con otro trámite", con otro código o con un dato
+en el cuerpo: son dos explicaciones distintas para la persona.
+
+**Criterio de aceptación**
+- [ ] Los dos casos → 409, sin crear nada, y se puede saber cuál de los dos fue.
+
+---
+
+## G-45 · Asignaciones: ajustes de contrato
+
+**Prioridad:** 🟡 importante (1 y 2), 🔵 el resto · **Tipo:** bug + contrato · **Probado** el 2026-12-16 contra `c47c980` (local).
+
+1. **`PUT /api/organism-procedure/{id}` sin `assignmentId` elige mal.** Toma la activa que empieza más tarde y después mira si está
+   vigente: con una vigente y otra futura da 404 `4073`; con una nueva vigente, vincula el trámite a ella sin avisar. Tendría que
+   conservar la propia. El front ya manda siempre el `assignmentId`.
+2. **Permisos que no sirven.** ADMIN_ORGANIZATION conserva `UPDATE_ADOPTION` y `DELETE_ADOPTION`, y AGENT `UPDATE_ADOPTION`, pero el
+   servicio les responde 403 `4029`. Sacarlos del seed: el front los lee del JWT. Con eso se cierra la parte de adopciones de G-24.
+3. **`GET /api/procedure-template/{id}`** con alcance de organismo devuelve `assignmentId` y `adoptionStatus` en `null`; el listado los trae.
+4. **Una asignación futura dice `PENDIENTE`**, pero adoptarla da 404. Conviene un estado propio.
+5. **`V2.36` deja revocadas** las asignaciones de las adopciones que estaban deshabilitadas: para rehabilitarlas hay que reactivarlas.
+
+**Criterio de aceptación**
+- [ ] Un `PUT` sin `assignmentId` nunca cambia la asignación de la adopción.
+- [ ] El JWT de AO y de AGENT no trae permisos que el servicio rechaza siempre.
+
+---
+
 ## DOC-1 · Corregir `docs/frontend_integration_guide.md`
 
 **Prioridad:** 🔵 · **Tipo:** doc
@@ -2634,15 +2688,15 @@ reinicio lo borra.
 
 ## Orden sugerido de atención
 
-Actualizado el 2026-12-14 (`dev` @ `cd1c702`, probado en local; staging en `586b670`). Resuelto desde la versión anterior:
-G-4, y partes de G-8, G-9, G-12, G-13, G-26 y G-34.
+Actualizado el 2026-12-16 (`dev` @ `c47c980`, probado en local; staging en `cd1c702`). Antes que la lista: **G-3** (`READ_ORGANISM`
+para ADMIN_BACKOFFICE, sin eso solo SUPERADMIN puede asignar) y **G-44**; después, **G-45**.
 
 1. **Seguridad — G-31 y G-37:** cambio de contraseña de cuentas que no se gestionan y datos de analítica de otros
-   organismos. Conviene que entren antes de desplegar `cd1c702`.
+   organismos. `cd1c702` ya está en staging con las dos.
 2. **G-36:** el arreglo de las cuatro consultas está escrito y probado (`e2e/backend-local/consultas-postgres.patch`). Con
    eso, Auditoría pasa a real; la analítica necesita además G-37 y G-38.
-3. **G-40:** un dato normal deja sin pantalla de Usuarios a SUPERADMIN y ADMIN_BACKOFFICE. Es nuevo de `cd1c702`.
-4. **OPS-1 + G-32 + G-43:** desplegar `dev` en staging. Antes, buscar slugs activos repetidos (`V2.34`); en el mismo paso,
+3. **G-40:** un dato normal deja sin pantalla de Usuarios a SUPERADMIN y ADMIN_BACKOFFICE. Ya pasa en staging.
+4. **OPS-1 + G-32 + G-43:** desplegar `c47c980` en staging, junto con el front de `feat/asignacion-plantillas`; en el mismo paso,
    fijar la zona horaria y revisar la IP que ve el backend. Avisar la zona elegida: el front depende de ella.
 5. **G-20 + lo que queda de G-13:** cambiar el rol de un usuario; nombre, apellido y organismo en la respuesta; borrado
    definitivo. De paso, confirmar **G-21**.

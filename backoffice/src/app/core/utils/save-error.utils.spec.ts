@@ -1,6 +1,6 @@
 import { FormControl, FormGroup } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ConflictoDeCampo, aplicarErrorDeGuardado } from './save-error.utils';
+import { ConflictoDeCampo, aplicarErrorDeGuardado, nombraEntidad } from './save-error.utils';
 
 const CRUDO = 'El rol autenticado no tiene permisos para crear usuarios.';
 const FALLBACK = 'No se pudo guardar el registro. Intentá de nuevo.';
@@ -92,5 +92,16 @@ describe('aplicarErrorDeGuardado', () => {
   it('el caso que motivó la regla: un 4029 no declarado no muestra "…para crear usuarios"', () => {
     const texto = aplicarErrorDeGuardado(http(403, 4029), form, [], FALLBACK);
     expect(texto).toBe(SIN_PERMISO);
+  });
+});
+
+describe('nombraEntidad', () => {
+  const cuerpo = (entidad: string): unknown => ({ message: `El objeto ${entidad} con el identificador x no existe.` });
+
+  it('distingue entidades cuyo nombre es prefijo de otro', () => {
+    expect(nombraEntidad('ProcedureTemplate')(cuerpo('ProcedureTemplate'))).toBeTrue();
+    expect(nombraEntidad('ProcedureTemplate')(cuerpo('ProcedureTemplateAssignment'))).toBeFalse();
+    expect(nombraEntidad('Organism')(cuerpo('OrganismProcedure'))).toBeFalse();
+    expect(nombraEntidad('Organism')(null)).toBeFalse();
   });
 });

@@ -1,6 +1,7 @@
 import { Observable } from 'rxjs';
 import { PUBLICACION_POLICY } from '@core/constants/policy-overrides.constants';
-import { AccionDirecta, EstadoFicha, FichaAdopcionResumen, FichaLocalVM, MotivoNoVigente } from '@features/fichas-locales';
+import { AccionDirecta, AccionWorkflow, EstadoFicha, FichaAdopcionResumen, FichaLocalVM, MotivoNoVigente } from '@features/fichas-locales';
+import { fechaCorta } from '@core/utils/fecha.utils';
 import { ConfirmDialogData } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { mensajeErrorAccion } from './ficha-save-error';
 
@@ -117,7 +118,7 @@ export function confirmAccion(
     confirmText: ui.confirmBoton,
     busyText: ui.ocupado,
     confirmAction: ejecutar,
-    errorDeAccion: mensajeErrorAccion,
+    errorDeAccion: (err) => mensajeErrorAccion(err, accion),
   };
 }
 
@@ -197,6 +198,9 @@ export function ayudaDeEstado(ficha: FichaLocalVM): string {
   if (ficha.estado === 'PUBLICADO' && ficha.adopcionNoVigente) {
     return `Está publicada, pero hoy no se ve en el portal: el trámite del organismo ${MOTIVO_NO_VIGENTE[ficha.adopcionNoVigente]}.`;
   }
+  if (ficha.estado === 'EN_REVISION' && ficha.adopcionNoVigente) {
+    return `No se ve en el portal todavía. ${motivoDeBloqueo(ficha, 'publicar')} Igual se puede rechazar.`;
+  }
   return AYUDA_ESTADO[ficha.estado] ?? 'Este estado es nuevo y desde acá no se puede cambiar. Si necesitás hacerlo, avisá a Soporte.';
 }
 
@@ -211,17 +215,22 @@ export function avisoDeDesactivada(ficha: FichaLocalVM): string {
 /** Por qué no se tocan los puntos de atención de una ficha desactivada (el backend responde 409 `4077`). */
 export const MOTIVO_PUNTOS_BLOQUEADOS = 'La ficha está desactivada: no se le pueden agregar ni editar puntos de atención.';
 
-/** Fecha corta es-AR (DD/MM/YYYY) para los motivos de vigencia. */
-function fechaCorta(fecha: Date): string {
-  return fecha.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
 /** Por qué no se le pueden agregar ni editar fichas a un trámite del organismo que no está vigente (sin fechas). */
 export const MOTIVO_NO_VIGENTE: Record<MotivoNoVigente, string> = {
   deshabilitada: 'está deshabilitado',
   programada: 'todavía no empezó a regir',
   vencida: 'ya venció',
 };
+
+/**
+ * Por qué una acción que el estado y el permiso admiten hoy no se puede hacer, o `null` si se puede. Publicar exige el
+ * trámite del organismo vigente (si no, 409 `4077`); rechazar, enviar a revisión y despublicar, no. Si no se pudo leer
+ * la vigencia (`adopcionNoVigente` en `null`) no se bloquea: decide el backend.
+ */
+export function motivoDeBloqueo(ficha: FichaLocalVM, accion: AccionWorkflow): string | null {
+  if (!ficha.adopcionNoVigente || (accion !== 'publicar' && accion !== 'enviar-y-publicar')) return null;
+  return `No se puede publicar porque el trámite del organismo ${MOTIVO_NO_VIGENTE[ficha.adopcionNoVigente]}.`;
+}
 
 /**
  * Motivo corto, con la fecha, por el que un trámite del organismo no se puede elegir para una ficha

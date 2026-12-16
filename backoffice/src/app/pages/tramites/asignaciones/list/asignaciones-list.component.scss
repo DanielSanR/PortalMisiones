@@ -1,0 +1,37 @@
+// ==========================================================================
+// Listado de Asignaciones — toolbar (buscador + selects + contador) y tabla
+// son globales; acá quedan los selects y el color de las celdas propias.
+// ==========================================================================
+
+@use 'shared-styles/mixins' as *;
+
+.asiglist-select {
+  @include list-filter-field;
+  min-width: 150px;
+  flex: 0 1 220px;
+}
+
+.asiglist-vigencia {
+  color: var(--theme-text-secondary);
+}
+
+// Dato que la sesión no puede leer ("No disponible").
+.asiglist-faltante {
+  color: var(--theme-text-tertiary);
+  font-weight: var(--theme-font-weight-normal);
+}
+
+// En teléfono la columna de acciones queda fija encima de la tabla: la celda entra entera en lo que deja libre, en varios
+// renglones, en vez de cortarse debajo.
+.asiglist-celda {
+  @include responsive(mobile) {
+    max-width: 150px;
+    padding: var(--theme-space-xs) 0;
+
+    .cell-name__principal,
+    .cell-name__meta {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+}

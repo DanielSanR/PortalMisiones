@@ -1,6 +1,7 @@
 # E2E por tramo (backend local)
 
-Un script por tramo del plan de alineación con el backend `cd1c702`, contra el backend nuevo en Docker. Crean datos:
+Un script por tramo del plan de alineación con el backend `cd1c702`, contra el backend nuevo en Docker (`07` y `08` son del plan de
+asignación de plantillas, `c47c980`). Crean datos:
 se niegan a correr si el backend o el front no son locales. Se pueden repetir sin limpiar (cada corrida usa su sufijo).
 
 ## Desde cero
@@ -45,6 +46,8 @@ Cada caso imprime `OK` o `FALLA` con su id. Si algo falla, el script sale con c�
 | `01_fichas.py` | Rechazo con motivo, estado final, historial de versiones, duplicados de localidad y slug, puntos en una ficha inactiva, permisos |
 | `02_limite_intentos.py` | 429 en login y recuperar contraseña: espera de `Retry-After`, sin diálogo global, y se puede entrar al pasar (~2 min) |
 | `03_adopciones_y_usuarios.py` | Deshabilitar un trámite del organismo despublica sus fichas (y el 409 si hay una publicada e inactiva), rehabilitar no republica; rol en la lista de usuarios, filtro por rol y acciones según quién opera |
-| `04_auditoria.py` | Filtros por tipo, acción, usuario y fechas contra la API, paginado, vacío por filtros, detalle del evento, hora en Argentina, degradación sin usuarios y acceso solo para SUPERADMIN |
+| `04_auditoria.py` | Filtros por tipo, acción, usuario y fechas contra la API, paginado, vacío por filtros, detalle del evento (también el de una asignación de plantilla), hora en Argentina, degradación sin usuarios y acceso solo para SUPERADMIN |
 | `05_feedback.py` | Bandeja de opiniones: aprobar, rechazar y cambiar la decisión, filtros por estado y organismo contra la API, opinión que ya estaba moderada, respuesta perdida o cancelada en vuelo, catálogos caídos, comentario con HTML y largo, moderar sin poder ver trámites (ADMIN_BACKOFFICE) y acceso |
 | `06_inicio.py` | Métricas reales del Inicio contra la API con el mismo período, búsqueda y opinión nuevas, falla y reintento de cada panel por separado, vacíos, rótulo de los paneles de ejemplo, organismo de ADMIN_ORGANIZATION, cuenta con alcance desconocido (falla `/api/auth/me`), rol sin `VIEW_ANALYTICS` y mobile. Tres casos documentan fallas del backend y fallan cuando las corrija |
+| `07_permisos_adopcion.py` | Trámites del organismo de solo lectura para ADMIN_ORGANIZATION y AGENT (la API los rechaza con 4029) y editables para SUPERADMIN, guardar sin una asignación vigente (vencida o revocada), el trámite conserva su asignación aunque haya otra futura o nueva, publicar con el trámite vencido (bloqueado en lista y detalle, y el 409 si vence con la pantalla abierta) y trámite sin título disponible para el organismo |
+| `08_asignaciones.py` | Ciclo completo de una asignación: SUPERADMIN asigna, el organismo adopta, revocar deshabilita el trámite y despublica la ficha, reactivar y volver a adoptar. Solapada (dice con cuál), programada, vencida que sigue adoptada, 4077 al revocar y cómo destrabarlo, dos personas a la vez (adoptan, revocan o cambian la otra fecha), cancelar con la adopción en vuelo, reactivar una que se pisa con otra, plantilla desactivada, AGENT de solo lectura, ADMIN_BACKOFFICE con «Asignar» no disponible (y habilitado con `READ_ORGANISM` inyectado en `/me`), detalle de plantilla, filtros y enlaces, teclado y foco, y teléfono |

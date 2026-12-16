@@ -10,6 +10,7 @@ const evento = (cambios: Partial<EventoDeAuditoriaVM>): EventoDeAuditoriaVM => (
 describe('auditoria-textos', () => {
   it('nombra en español los tipos y acciones del backend', () => {
     expect(nombreDeTipo('ORGANISM_PROCEDURE_LOCATION')).toBe('Ficha por localidad');
+    expect(nombreDeTipo('PROCEDURE_TEMPLATE_ASSIGNMENT')).toBe('Asignación de plantilla');
     expect(nombreDeAccion('STATUS_CHANGE')).toBe('Cambio de estado');
   });
 

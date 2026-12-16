@@ -2,8 +2,9 @@ import { UserRole } from '../enums/user-role.enum';
 import { AccessRule } from '../models/access-rule.model';
 
 /**
- * Prerrequisitos de una acción en el FRONT, además del permiso atómico que exige el backend.
- * No endurecen la política del backend: modelan lo que la pantalla necesita leer para funcionar.
+ * Prerrequisitos de una acción en el FRONT, además del permiso atómico.
+ * No endurecen la política del backend: modelan lo que la pantalla necesita leer para funcionar, o una condición que
+ * el servicio exige y el permiso del JWT no refleja.
  */
 export interface Prerrequisito {
   /** Permisos que también hay que tener (todos). */
@@ -41,12 +42,24 @@ const FORM_USUARIO: Prerrequisito = {
 };
 
 /**
+ * Editar, rehabilitar y deshabilitar un trámite del organismo (`PUT` y `DELETE /api/organism-procedure/{id}`): el
+ * backend exige, además del permiso, alcance GLOBAL (`OrganismProcedureService.requireGlobalScope`, `c47c980`). AO trae
+ * `UPDATE_ADOPTION` y `DELETE_ADOPTION` en el JWT, y AGENT solo `UPDATE_ADOPTION`: igual reciben 403 `4029`. Va por alcance y no por rol:
+ * un rol propio de alcance global también puede. Con un alcance desconocido (`/api/auth/me` caído) no se ofrece.
+ */
+const SOLO_ALCANCE_GLOBAL: Prerrequisito = {
+  anyOf: [{ alcanceGlobal: true }],
+};
+
+/**
  * Prerrequisitos por permiso. Fuente de verdad única: los aplica `canPerform`, así que nav, guard,
  * directiva y acciones de fila quedan alineados. Solo va acá un permiso cuyo ÚNICO uso en la UI
- * requiere el prerrequisito (crear usuario = abrir el form).
+ * requiere el prerrequisito (crear usuario = abrir el form; editar o deshabilitar una adopción = alcance global).
  */
 export const PERMISSION_PREREQUISITES: Record<string, Prerrequisito> = {
   CREATE_USER: FORM_USUARIO,
+  UPDATE_ADOPTION: SOLO_ALCANCE_GLOBAL,
+  DELETE_ADOPTION: SOLO_ALCANCE_GLOBAL,
 };
 
 /**
@@ -92,22 +105,6 @@ export const MODERAR_FEEDBACK_ACCESS: AccessRule = {
 };
 
 /**
- * "Adoptar trámite" (`POST /api/organism-procedure` → `CREATE_ADOPTION`). El diálogo lista las
- * plantillas activas (`GET /api/procedure-template` → `READ_PROCEDURE`) y necesita un organismo
- * (`ORGANISMO_ELEGIBLE`): el del select (`READ_ORGANISM`) o el de la sesión. Decisión P-2
- * (PLAN_TRAMITES_API.md §8), actualizada con G-2 resuelto (backend `586b670`): quien no puede leer
- * organismos ni tiene uno propio en la sesión sigue sin ver "Adoptar", porque el front no tendría qué
- * mandar en `organismId`. `CREATE_ADOPTION` está asignado a SA, AB y AO (R-3: `V2.28`; AGENT no, `V2.30`)
- * y `READ_PROCEDURE` a AO desde `V2.31`: con el organismo en la sesión, AO ya puede adoptar para el suyo.
- * Va en el botón del header, el CTA del vacío y el buscador de comandos.
- */
-export const ADOPTAR_ACCESS: AccessRule = {
-  permissions: ['CREATE_ADOPTION', 'READ_PROCEDURE'],
-  mode: 'all',
-  anyOf: ORGANISMO_ELEGIBLE,
-};
-
-/**
  * "Nueva etiqueta" (`POST /api/tag` → `CREATE_TAG`; seed: SA, AB, AO, AGENT). El backend acota el
  * alcance: SA/AB crean globales o locales de cualquier organismo; el resto (AO/AGENT) solo locales de
  * SU organismo (global u otro organismo → `4073`). El alcance sale de `ORGANISMO_ELEGIBLE`: el select
@@ -126,6 +123,25 @@ export const CREAR_ETIQUETA_ACCESS: AccessRule = {
     { requireRoles: [UserRole.SUPERADMIN, UserRole.ADMIN_BACKOFFICE] },
   ],
 };
+
+/**
+ * Asignaciones de plantillas (`/api/procedure-template-assignment`, backend `c47c980`): asignar, editar y revocar exigen el ROL
+ * **y** el permiso (`hasAnyRole('SUPERADMIN', 'ADMIN_BACKOFFICE') and hasAuthority('*_ADOPTION')`). AO trae los mismos permisos
+ * y recibe 403. Leer va solo por `READ_ADOPTION` y adoptar solo por `CREATE_ADOPTION` (AO adopta; AGENT, no).
+ * Reactivar es un `PUT`: va con la de editar.
+ */
+const ROLES_QUE_ASIGNAN = [UserRole.SUPERADMIN, UserRole.ADMIN_BACKOFFICE];
+
+/**
+ * "Asignar plantilla": la misma para el botón, el vacío, la ruta (`asignaciones/nueva`, `?dialogo=nuevo`) y el comando. No exige
+ * `READ_ORGANISM`, que ADMIN_BACKOFFICE hoy no tiene: el botón queda a la vista, no disponible y con el motivo, y por los otros
+ * caminos el diálogo dice ese mismo motivo en vez de mostrar el formulario.
+ */
+export const ASIGNAR_PLANTILLA_ACCESS: AccessRule = { permissions: ['CREATE_ADOPTION'], requireRoles: ROLES_QUE_ASIGNAN };
+
+export const EDITAR_ASIGNACION_ACCESS: AccessRule = { permissions: ['UPDATE_ADOPTION'], requireRoles: ROLES_QUE_ASIGNAN };
+
+export const REVOCAR_ASIGNACION_ACCESS: AccessRule = { permissions: ['DELETE_ADOPTION'], requireRoles: ROLES_QUE_ASIGNAN };
 
 /**
  * "Agregar localidad" / alta de ficha por localidad (`POST /api/organism-procedure-location` →

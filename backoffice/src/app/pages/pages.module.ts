@@ -4,8 +4,8 @@ import { AdminLayoutComponent } from '@shared/layouts/admin-layout/admin-layout.
 import { accessGuard, redirigirAlDialogo, validarDialogoDeLista } from '@core/guards';
 import { unsavedChangesGuard } from '@shared/guards/unsaved-changes.guard';
 import {
-  CREAR_ETIQUETA_ACCESS, CREAR_FICHA_ACCESS, EDITAR_USUARIO_ACCESS, ESCRIBIR_ROLES_PERMISOS_ACCESS, LEER_AUDITORIA_ACCESS,
-  LEER_ROLES_PERMISOS_ACCESS, MODERAR_FEEDBACK_ACCESS,
+  ASIGNAR_PLANTILLA_ACCESS, CREAR_ETIQUETA_ACCESS, CREAR_FICHA_ACCESS, EDITAR_ASIGNACION_ACCESS, EDITAR_USUARIO_ACCESS,
+  ESCRIBIR_ROLES_PERMISOS_ACCESS, LEER_AUDITORIA_ACCESS, LEER_ROLES_PERMISOS_ACCESS, MODERAR_FEEDBACK_ACCESS,
 } from '@core/constants/policy-overrides.constants';
 
 const HOME = '/dashboard/home';
@@ -36,15 +36,21 @@ const routes: Routes = [
       { path: 'tramites/editar/:id', redirectTo: 'tramites/plantillas' },
       { path: 'tramites/detalle/:id', redirectTo: 'tramites/plantillas' },
 
-      // Plantillas provinciales (`/api/procedure-template`, real). Alcance global; permisos `*_PROCEDURE`.
+      // Plantillas provinciales (`/api/procedure-template`, real). Con alcance de organismo, solo las asignadas; permisos `*_PROCEDURE`.
       { path: 'tramites/plantillas', loadComponent: () => import('./tramites/plantillas/list/plantillas-list.component').then(m => m.PlantillasListComponent), canActivate: [accessGuard], data: { access: { permissions: ['READ_PROCEDURE'] }, redirectTo: HOME, breadcrumb: ['Plantillas provinciales'] } },
       { path: 'tramites/plantillas/nueva', loadComponent: () => import('./tramites/plantillas/form/plantilla-form.component').then(m => m.PlantillaFormComponent), canActivate: [accessGuard], canDeactivate: [unsavedChangesGuard], data: { access: { permissions: ['CREATE_PROCEDURE'] }, redirectTo: HOME, breadcrumb: ['Plantillas provinciales', 'Nueva plantilla'] } },
       { path: 'tramites/plantillas/editar/:id', loadComponent: () => import('./tramites/plantillas/form/plantilla-form.component').then(m => m.PlantillaFormComponent), canActivate: [accessGuard], canDeactivate: [unsavedChangesGuard], data: { access: { permissions: ['UPDATE_PROCEDURE'] }, redirectTo: HOME, breadcrumb: ['Plantillas provinciales', 'Editar plantilla'] } },
       { path: 'tramites/plantillas/detalle/:id', loadComponent: () => import('./tramites/plantillas/detail/plantilla-detail.component').then(m => m.PlantillaDetailComponent), canActivate: [accessGuard], data: { access: { permissions: ['READ_PROCEDURE'] }, redirectTo: HOME, breadcrumb: ['Plantillas provinciales', 'Detalle'] } },
 
+      // Asignaciones de plantillas a organismos (`/api/procedure-template-assignment`): se leen y se adoptan con `*_ADOPTION`;
+      // asignar, editar y revocar exigen además rol. Alta y edición van en diálogo sobre la lista.
+      { path: 'tramites/asignaciones', loadComponent: () => import('./tramites/asignaciones/list/asignaciones-list.component').then(m => m.AsignacionesListComponent), canActivate: [accessGuard, validarDialogoDeLista({ nuevo: ASIGNAR_PLANTILLA_ACCESS, editar: EDITAR_ASIGNACION_ACCESS })], runGuardsAndResolvers: 'paramsOrQueryParamsChange', data: { access: { permissions: ['READ_ADOPTION'] }, redirectTo: HOME, breadcrumb: ['Asignaciones'] } },
+      { path: 'tramites/asignaciones/nueva', canActivate: [accessGuard, redirigirAlDialogo('/dashboard/tramites/asignaciones', 'nuevo')], children: [], data: { access: ASIGNAR_PLANTILLA_ACCESS, redirectTo: HOME, breadcrumb: ['Asignaciones', 'Asignar plantilla'] } },
+      { path: 'tramites/asignaciones/editar/:id', canActivate: [accessGuard, redirigirAlDialogo('/dashboard/tramites/asignaciones', 'editar')], children: [], data: { access: EDITAR_ASIGNACION_ACCESS, redirectTo: HOME, breadcrumb: ['Asignaciones', 'Cambiar vigencia'] } },
+
       // Trámites del organismo = adopciones (`/api/organism-procedure`). Alcance por organismo en el backend;
-      // permisos `*_ADOPTION`. "Adoptar" es un diálogo del listado (ADOPTAR_ACCESS); la edición de vigencia
-      // vive en el detalle (con aviso de cambios sin guardar).
+      // permisos `*_ADOPTION`. La edición de vigencia vive en el detalle (con aviso de cambios sin guardar) y,
+      // como deshabilitar, exige además alcance global (`PERMISSION_PREREQUISITES`).
       { path: 'tramites/adopciones', loadComponent: () => import('./tramites/adopciones/list/adopciones-list.component').then(m => m.AdopcionesListComponent), canActivate: [accessGuard], data: { access: { permissions: ['READ_ADOPTION'] }, redirectTo: HOME, breadcrumb: ['Trámites del organismo'] } },
       { path: 'tramites/adopciones/detalle/:id', loadComponent: () => import('./tramites/adopciones/detail/adopcion-detail.component').then(m => m.AdopcionDetailComponent), canActivate: [accessGuard], canDeactivate: [unsavedChangesGuard], data: { access: { permissions: ['READ_ADOPTION'] }, redirectTo: HOME, breadcrumb: ['Trámites del organismo', 'Detalle'] } },
 

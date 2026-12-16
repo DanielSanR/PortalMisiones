@@ -88,6 +88,10 @@
                   "with": "src/app/core/mocks/excluded-mock.datasource.ts"
                 },
                 {
+                  "replace": "src/app/core/features/asignaciones/datasources/asignaciones.mock.datasource.ts",
+                  "with": "src/app/core/mocks/excluded-mock.datasource.ts"
+                },
+                {
                   "replace": "src/app/core/features/categorias/datasources/categorias.mock.datasource.ts",
                   "with": "src/app/core/mocks/excluded-mock.datasource.ts"
                 },

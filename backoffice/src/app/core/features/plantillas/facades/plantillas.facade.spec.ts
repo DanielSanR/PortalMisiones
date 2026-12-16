@@ -21,6 +21,7 @@ describe('PlantillasFacade — catálogos y permisos', () => {
   let etiquetas: jasmine.SpyObj<EtiquetasRepository>;
   let modalidades: jasmine.SpyObj<ModalidadesRepository>;
   let permisos: string[];
+  let alcance: string | null = null;
 
   function crear(permisosDeSesion: string[]): PlantillasFacade {
     permisos = permisosDeSesion;
@@ -46,11 +47,19 @@ describe('PlantillasFacade — catálogos y permisos', () => {
         { provide: EtiquetasRepository, useValue: etiquetas },
         { provide: DestinatariosRepository, useValue: destinatarios },
         { provide: EventosDeVidaRepository, useValue: eventos },
-        { provide: AuthTokenService, useValue: { can: (p: string) => permisos.includes(p) } },
+        { provide: AuthTokenService, useValue: { can: (p: string) => permisos.includes(p), getCurrentUser$: () => of({ scope: alcance }) } },
       ],
     });
     return TestBed.inject(PlantillasFacade);
   }
+
+  it('`soloAsignadas$` sigue al alcance de la sesión; con el alcance desconocido no lo afirma', async () => {
+    const facade = crear([]);
+    for (const [valor, esperado] of [['organismo', true], ['global', false], [null, false]] as const) {
+      alcance = valor;
+      expect(await firstValueFrom(facade.soloAsignadas$)).withContext(String(valor)).toBe(esperado);
+    }
+  });
 
   it('sin READ_TAG no pide /api/tag: el listado carga y las etiquetas quedan sin nombre', async () => {
     const facade = crear(['READ_PROCEDURE']);

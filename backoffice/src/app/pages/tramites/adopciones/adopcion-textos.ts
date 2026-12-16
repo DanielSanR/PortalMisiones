@@ -31,7 +31,7 @@ function mensajeDeshabilitar(adopcion: AdopcionVM, publicadas: number | null): s
   const titulo = adopcion.plantillaTitulo ?? 'Este trámite';
   const organismo = adopcion.organismoNombre ? ` en ${adopcion.organismoNombre}` : '';
   return `${titulo}${organismo} deja de listarse en Trámites del organismo y de verse en el portal. `
-    + `${sobreLasFichas(publicadas)}: aunque después habilites o adoptes de nuevo el trámite, no vuelven al portal. `
+    + `${sobreLasFichas(publicadas)}: aunque después el trámite se habilite o se adopte de nuevo, no vuelven al portal. `
     + 'Para ofrecerlo otra vez en esas localidades hay que desactivar esas fichas y crear otras.';
 }
 

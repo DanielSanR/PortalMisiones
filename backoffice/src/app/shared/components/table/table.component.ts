@@ -90,7 +90,7 @@ export class SharedTableComponent<T = unknown> implements AfterContentInit {
 
   /**
    * Reactivo a la sesión: si cambian los permisos, el CTA aparece o se va sin recargar. Acepta
-   * un permiso suelto o una `AccessRule` completa (ej. `ADOPTAR_ACCESS`: varios permisos a la vez).
+   * un permiso suelto o una `AccessRule` completa (ej. `CREAR_ETIQUETA_ACCESS`: permiso y alternativas).
    */
   readonly puedeAccionar$ = combineLatest([
     this.emptyActionPermission$,

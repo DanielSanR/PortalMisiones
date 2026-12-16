@@ -10,8 +10,8 @@ import { toPlantillaVM, toProcedureTemplateRequest } from '../mappers/plantillas
 import { PlantillaFormValue, PlantillaVM } from '../models/plantilla.vm';
 
 /**
- * Implementación HTTP real (`/api/procedure-template`, permisos `*_PROCEDURE`). Alcance global:
- * no depende del organismo del usuario. Las escrituras no abren el diálogo global de error: el
+ * Implementación HTTP real (`/api/procedure-template`, permisos `*_PROCEDURE`). Con alcance
+ * de organismo el backend solo deja leer las asignadas a él y vigentes (`c47c980`). Las escrituras no abren el diálogo global de error: el
  * form traduce `4072`/`4073` a su campo o a su banner. Las lecturas tampoco: lista, detalle y form
  * muestran su propio estado de error (con "Reintentar"), y el diálogo lo duplicaría.
  */

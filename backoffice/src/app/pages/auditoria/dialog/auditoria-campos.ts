@@ -9,6 +9,7 @@ import { DirectorioDeActores, nombreDeActor } from '../auditoria-textos';
  */
 const ETIQUETAS: Record<string, string> = {
   publicationStatus: 'Estado',
+  adoptionStatus: 'Estado de la asignación',
   rejectionReason: 'Motivo del rechazo',
   titleBase: 'Título',
   slugBase: 'Slug base',
@@ -30,6 +31,7 @@ const ETIQUETAS: Record<string, string> = {
   userId: 'Usuario',
   effectiveFrom: 'Vigente desde',
   effectiveTo: 'Vigente hasta',
+  procedureTemplateId: 'Plantilla provincial (ID)',
   permissionIds: 'Permisos (ID)',
   modalityId: 'Modalidad (ID)',
   mainCategoryId: 'Categoría principal (ID)',
@@ -49,7 +51,8 @@ const ORDEN = Object.keys(ETIQUETAS);
 const OMITIDOS = new Set(['id']);
 
 const SIN_VALOR = '—';
-const FECHA = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** Un día (`2026-03-11`) o una fecha con hora local del servidor, sin zona (`2026-03-11T00:00:00`). */
+const FECHA = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?)?$/;
 
 /** Un dato del evento, listo para mostrar. */
 export interface CampoAuditado {
@@ -81,10 +84,10 @@ function formatear(clave: string, valor: unknown, directorio: DirectorioDeActore
   if (typeof valor === 'object') return JSON.stringify(valor);
   const texto = String(valor);
   if (clave === 'publicationStatus') return etiquetaDeEstado(texto);
-  if (clave === 'scopeType') return humanizarCodigo(texto);
+  if (clave === 'scopeType' || clave === 'adoptionStatus') return humanizarCodigo(texto);
   if (clave === 'userId') return nombreDeActor(texto, directorio);
   const fecha = FECHA.exec(texto);
-  return fecha ? `${fecha[3]}/${fecha[2]}/${fecha[1]}` : texto;
+  return fecha ? `${fecha[3]}/${fecha[2]}/${fecha[1]}${fecha[4] ? ` ${fecha[4]}` : ''}` : texto;
 }
 
 /** De una lista que cambió se muestra solo lo que se quitó o se agregó: un rol puede tener decenas de permisos. */

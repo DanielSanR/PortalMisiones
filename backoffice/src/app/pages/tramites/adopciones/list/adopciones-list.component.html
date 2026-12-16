@@ -1,9 +1,3 @@
-<ng-template appPageActions>
-  <button appAtajo="n" mat-raised-button color="primary" (click)="onAdoptar()" *appHasPermission="adoptarAccess">
-    <i class="ph ph-file-arrow-down" aria-hidden="true"></i> Adoptar trámite
-  </button>
-</ng-template>
-
 @if (lista.vista$ | async; as vista) {
 <div class="list-toolbar list-toolbar--stacked">
   <div class="list-toolbar__row">
@@ -64,10 +58,10 @@
     (pageChange)="lista.paginar($event)"
     [emptyTitle]="vista.emptyTitle"
     [emptyMessage]="vista.emptyMessage"
-    [emptyActionPermission]="vista.hayFiltros ? '' : adoptarAccess"
     [emptyActionLabel]="vista.emptyActionLabel"
-    [emptyActionIcon]="vista.hayFiltros ? 'x' : 'file-arrow-down'"
-    (emptyAction)="onEmptyAction(vista.hayFiltros)"
+    emptyActionPermission="READ_ADOPTION"
+    [emptyActionIcon]="vista.hayFiltros ? 'x' : 'arrow-right'"
+    (emptyAction)="onEmptyAction()"
     emptyIcon="building-office">
 
     <ng-template appTableCell="plantilla" let-row>

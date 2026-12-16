@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, ViewChild, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, ViewChild, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { FieldConfig, PanelDeFormulario } from '@core/models/field.interface';
@@ -10,7 +11,7 @@ import { CampoPropioDirective } from '@shared/directives/campo-propio.directive'
 import { PuedeTenerCambiosSinGuardar } from '@shared/guards/unsaved-changes.guard';
 import { ErrorDeCargaDePagina, formularioDePagina } from '@shared/utils/formulario-de-pagina';
 import {
-  CONFLICTOS_PLANTILLA, FALLBACK_PLANTILLA, TEXTOS_PLANTILLA_INEXISTENTE, esPlantillaInexistente,
+  CONFLICTOS_PLANTILLA, FALLBACK_PLANTILLA, esPlantillaInexistente, textosDePlantillaInexistente,
 } from '../plantilla-save-error';
 import { PLANTILLA_SIN_TITULO } from '../plantilla-textos';
 import { RUTA_DETALLE_PLANTILLA, RUTA_LISTA_PLANTILLAS } from '../plantillas.rutas';
@@ -38,6 +39,7 @@ export class PlantillaFormComponent implements OnInit, PuedeTenerCambiosSinGuard
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly marco = formularioDePagina<PlantillaFormData>();
   readonly sinTitulo = PLANTILLA_SIN_TITULO;
@@ -61,7 +63,13 @@ export class PlantillaFormComponent implements OnInit, PuedeTenerCambiosSinGuard
   /** Slug que el backend rechazó por repetido: al cambiarlo, el banner de ese intento deja de ser cierto. */
   private slugRechazado: string | null = null;
 
+  /** Alcance de organismo: "no existe" también puede ser "no asignada". */
+  private soloAsignadas = false;
+
   ngOnInit(): void {
+    this.facade.soloAsignadas$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((soloAsignadas) => { this.soloAsignadas = soloAsignadas; });
     this.id = this.route.snapshot.params['id'] ?? null;
     this.esEdicion = !!this.id;
     void this.cargar();
@@ -147,7 +155,7 @@ export class PlantillaFormComponent implements OnInit, PuedeTenerCambiosSinGuard
 
   private aErrorDeCarga(err: unknown): ErrorDeCargaDePagina {
     if (this.esEdicion && esPlantillaInexistente(err)) {
-      return { noExiste: true, ...TEXTOS_PLANTILLA_INEXISTENTE };
+      return { noExiste: true, ...textosDePlantillaInexistente(this.soloAsignadas) };
     }
     return {
       noExiste: false,

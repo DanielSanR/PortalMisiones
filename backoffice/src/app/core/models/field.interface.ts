@@ -180,7 +180,7 @@ export interface FieldAviso {
   tono?: 'info' | 'alerta';
 }
 
-/** Ejemplo real: la vigencia de `pages/tramites/adopciones/adoptar-dialogo.ts`. */
+/** Ejemplo real: la vigencia de `shared/utils/vigencia-campos.ts`. */
 export interface FieldFecha {
   /** `name` de otro campo fecha: el calendario no deja elegir un día anterior al suyo. */
   minDe?: string;
@@ -270,7 +270,7 @@ export interface FieldValidations {
    * Regla que mira OTROS campos ("hasta" no puede ser anterior a "desde"). `validar` recibe el valor del
    * campo y el de todo el formulario, y devuelve el mensaje o `null`. Se vuelve a evaluar cuando cambia
    * cualquiera de `campos`; si este campo ya tiene valor, el error se muestra sin esperar a que se lo toque.
-   * Debe ser pura. Ejemplo real: `pages/tramites/adopciones/adoptar-dialogo.ts`.
+   * Debe ser pura. Ejemplo real: `shared/utils/vigencia-campos.ts`.
    *
    * - **Prioridad**: su error va en una clave propia (`entreCampos`), distinta de la de `validar`
    *   (`personalizado`). Si fallan las dos se ve la de `validar`: primero se corrige el valor del propio campo

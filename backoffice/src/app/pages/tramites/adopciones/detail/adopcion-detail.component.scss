@@ -4,6 +4,16 @@
 // campos son las clases globales `.ficha-paneles--separados` y `.detail-field*` (shared-styles/_components.scss).
 // ==========================================================================
 
+// De solo lectura no hay panel de vigencia: "Datos" ocupa todo el ancho y reparte sus campos en columnas.
+.adopdet-grid > :only-child {
+  grid-column: 1 / -1;
+
+  .adopdet-datos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+}
+
 .adopdet-acciones {
   display: flex;
   flex-wrap: wrap;

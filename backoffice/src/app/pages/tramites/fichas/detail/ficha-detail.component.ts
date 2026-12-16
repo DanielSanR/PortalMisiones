@@ -18,7 +18,7 @@ import { AccionWorkflow, FichaLocalVM, FichasLocalesFacade } from '@features/fic
 import { RUTA_DETALLE_ADOPCION } from '@pages/tramites/adopciones/adopciones.rutas';
 import {
   ACCIONES_UI, AccionUI, MOTIVO_NO_VIGENTE, TEXTO_FUENTE_SIMULADA, avisoDeDesactivada, ayudaDeEstado, confirmAccion,
-  confirmDesactivar, confirmDespublicarInactiva, esPublicadaInactiva, textoExito,
+  confirmDesactivar, confirmDespublicarInactiva, esPublicadaInactiva, motivoDeBloqueo, textoExito,
 } from '../ficha-textos';
 import {
   TEXTOS_FICHA_ERROR_CARGA, TEXTOS_FICHA_INEXISTENTE, TEXTO_FICHA_SIN_CONTENIDO, esFichaInexistente,
@@ -37,6 +37,8 @@ interface AccionVista {
   ui: AccionUI;
   /** La única acción del header con botón primario (la primera no destructiva). */
   primaria: boolean;
+  /** Por qué hoy no se puede hacer (`motivoDeBloqueo`); `false` = se puede. */
+  bloqueo: string | false;
 }
 
 /**
@@ -132,7 +134,9 @@ export class FichaDetailComponent {
   readonly acciones$: Observable<AccionVista[]> = combineLatest([this.estado$, this.facade.accionesWorkflow$]).pipe(
     map(([estado, accionesWorkflow]) => {
       if (estado.tipo !== 'ok') return [];
-      const vistas = accionesWorkflow(estado.valor).map((accion) => ({ accion, ui: ACCIONES_UI[accion] }));
+      const vistas = accionesWorkflow(estado.valor).map((accion) => ({
+        accion, ui: ACCIONES_UI[accion], bloqueo: motivoDeBloqueo(estado.valor, accion) ?? (false as const),
+      }));
       const primaria = vistas.find((v) => !v.ui.danger);
       return vistas.map((v): AccionVista => ({ ...v, primaria: v === primaria }));
     }),

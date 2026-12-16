@@ -1,5 +1,6 @@
 import { TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { of } from 'rxjs';
 import { PlantillaVM, PlantillasFacade } from '@features/plantillas';
 import { FuenteDePrueba, ListaPO, describeLista, desmontarLista, montarLista } from '@shared/utils/testing/lista.testing';
 import { PlantillasListComponent } from './plantillas-list.component';
@@ -19,15 +20,15 @@ const PLANTILLAS: PlantillaVM[] = TITULOS.map((titulo, i) => ({
 }));
 const PERMISOS = ['READ_PROCEDURE', 'CREATE_PROCEDURE', 'UPDATE_PROCEDURE', 'DELETE_PROCEDURE'];
 
-const facade = (fuente: FuenteDePrueba<PlantillaVM>) => [{
+const facade = (fuente: FuenteDePrueba<PlantillaVM>, soloAsignadas = false) => [{
   provide: PlantillasFacade,
-  useValue: { plantillas$: fuente.filas$, loadPlantillas: fuente.cargar, desactivar: fuente.eliminar },
+  useValue: { plantillas$: fuente.filas$, loadPlantillas: fuente.cargar, desactivar: fuente.eliminar, soloAsignadas$: of(soloAsignadas) },
 }];
 
 describeLista<PlantillaVM>({
   titulo: 'PlantillasListComponent',
   componente: PlantillasListComponent,
-  facade,
+  facade: (fuente) => facade(fuente),
   filas: PLANTILLAS,
   nombre: (p) => p.titulo,
   selectorNombre: '.plantlist-titulo__link',
@@ -62,6 +63,18 @@ describe('PlantillasListComponent · navegación', () => {
     expect(navigate.calls.mostRecent().args).toEqual([['/dashboard/tramites/plantillas/editar', 'p-1']]);
     po.elegirDelMenu(1, 'Ver detalle');
     expect(navigate.calls.mostRecent().args).toEqual([['/dashboard/tramites/plantillas/detalle', 'p-2']]);
+    flush();
+  }));
+
+  it('con alcance de organismo el vacío habla de lo que tiene asignado, sin invitar a crear', fakeAsync(() => {
+    po = montarLista({
+      componente: PlantillasListComponent, providers: facade(new FuenteDePrueba<PlantillaVM>([]), true), permisos: ['READ_PROCEDURE'], alcance: 'organismo',
+    });
+    po.asentar();
+    const vacio = po.vacio()!;
+    expect(vacio.titulo).toBe('Tu organismo no tiene plantillas asignadas');
+    expect(vacio.texto).toContain('mientras la asignación esté vigente');
+    expect(vacio.cta).toBeNull();
     flush();
   }));
 

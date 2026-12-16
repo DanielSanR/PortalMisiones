@@ -100,8 +100,8 @@
   }
 }
 
-// La lista de adopciones no trae padding lateral: lo pone la card `--flush`.
-.plantdet-adopciones {
+// Las listas de asignaciones y de adopciones no traen padding lateral: lo pone la card `--flush`.
+.plantdet-organismos {
   padding: var(--theme-space-xs) var(--theme-space-card);
 }
 
@@ -111,7 +111,7 @@
   color: var(--theme-text-secondary);
 }
 
-// Pie de la card de adopciones: enlace a la lista de trámites del organismo.
+// Pie de las cards de asignaciones y de adopciones: enlace a su lista.
 .plantdet-pie {
   margin: 0;
   padding: var(--theme-space-md) var(--theme-space-card);

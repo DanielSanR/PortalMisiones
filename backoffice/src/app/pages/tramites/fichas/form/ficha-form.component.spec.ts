@@ -391,6 +391,7 @@ describe('FichaFormComponent', () => {
 
       const aviso = el().querySelector('.form-aviso[role="status"]')!;
       expect(aviso.textContent).toContain('no hay ningún trámite del organismo vigente');
+      expect(aviso.textContent!.replace(/\s+/g, ' ')).toContain('si tu cuenta no puede cambiarlas, pedíselo a la administración del backoffice');
       expect(aviso.querySelector('a')!.getAttribute('href')).toContain('/dashboard/tramites/adopciones');
     });
 

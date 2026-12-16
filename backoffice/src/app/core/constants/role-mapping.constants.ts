@@ -52,12 +52,13 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    // Trámites contra la API real (PLAN_TRAMITES_API.md §4.1, decisión P-1): plantillas, adopciones
+    // Trámites contra la API real (PLAN_TRAMITES_API.md §4.1, decisión P-1): plantillas, asignaciones, adopciones
     // ("Trámites del organismo") y "Fichas por localidad". Es el único acceso a trámites (el ítem viejo
     // "Trámites" de Contenidos se retiró en la fase 5).
     label: 'Trámites',
     items: [
       { label: 'Plantillas provinciales', icon: 'files', route: '/dashboard/tramites/plantillas', rule: { permissions: ['READ_PROCEDURE'] } },
+      { label: 'Asignaciones', icon: 'handshake', route: '/dashboard/tramites/asignaciones', rule: { permissions: ['READ_ADOPTION'] } },
       { label: 'Trámites del organismo', icon: 'building-office', route: '/dashboard/tramites/adopciones', rule: { permissions: ['READ_ADOPTION'] } },
       // Sin badge "En revisión": `NavItem` no soporta contadores; el contador vive en la tab del listado.
       { label: 'Fichas por localidad', icon: 'map-pin-area', route: '/dashboard/tramites/fichas', rule: { permissions: ['READ_VARIANT'] } },

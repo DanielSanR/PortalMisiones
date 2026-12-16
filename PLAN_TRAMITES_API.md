@@ -3,6 +3,12 @@
 Fecha: 2026-10-13 · Backend leído desde `origin/dev` @ `23fd8f9` · Front: working tree de `feat/abm-secciones`.
 Estado: **propuesta para revisar**. No hay código escrito.
 
+> **Actualización 2026-12-16 (`c47c980`, PPDT-69 y PPDT-70):** entre la plantilla y la adopción hay una **asignación** que hace
+> Backoffice; el organismo adopta sin elegir fechas y ya no puede editar ni deshabilitar su adopción. Contrato en
+> `BACKEND_API_SPEC.md` §7.0.6, que reemplaza lo que §1.2 y §1.3 digan distinto. En el front: pantalla `tramites/asignaciones`, y
+> salió el diálogo "Adoptar trámite". Plan: `docs/superpowers/plans/2026-12-16-asignacion-de-plantillas.md`. Staging ya tiene
+> `cd1c702`, pero no `c47c980`: la rama `feat/asignacion-plantillas` no se sube hasta ese deploy.
+>
 > **Actualización 2026-12-14:** contrato (§1.1, §1.3 a §1.6), flujos (§4.2), riesgos (§6), preguntas (§7) y estado (§9)
 > revisados contra `origin/dev` @ `cd1c702` (20 commits sobre `586b670`; migraciones hasta `V2.35`). Cambia el workflow:
 > hay `RECHAZADO` con motivo y `DESPUBLICADO` es final (no se republica); la unicidad vale solo entre fichas activas, con

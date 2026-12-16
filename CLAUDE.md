@@ -12,7 +12,7 @@ Monorepo de la Subsecretaría de Gobierno Inteligente (Vicegobernación de Misio
 - **Estilos**: BEM `bloque__elemento--modificador` (`&__`, `&--`, nunca `&-`), un prefijo por pantalla, solo tokens `var(--theme-*)`.
 - **Formularios**: siempre el dynamic form (`app-dynamic-form` o `abrirFormDialog` + `<x>-dialogo.ts`); `readonly` + `hint`, no `disabled`.
 - **Errores**: nunca el `message` del backend; se decide por `API_CODES` (`aplicarErrorDeGuardado`, `textoDeErrorHttp`, `errorDeAccion`).
-- **RBAC por permiso** (por rol solo lo que el backend exige por rol: Roles, Permisos, Auditoría, Feedback): `accessGuard` + `data.access`, `*appHasPermission`, `RowAction.permission`.
+- **RBAC por permiso** (por rol solo lo que el backend exige por rol: Roles, Permisos, Auditoría, Feedback, escribir Asignaciones): `accessGuard` + `data.access`, `*appHasPermission`, `RowAction.permission`.
 - **WCAG 2.2 AA gana sobre el diseño.** Funciones sin backend: visibles con `appUnavailable`, nunca `disabled` + `title`.
 - **Reusar antes de crear**: `shared/components`, `shared/utils`, `core/utils`, clases globales de `shared-styles/_components.scss`.
 - UI en español con voseo, es-AR, fechas DD/MM/YYYY. Títulos de trámite con verbo en infinitivo (Obtener, Inscribirse).
@@ -34,7 +34,7 @@ app/core/features/<f>/  index.ts · <f>.providers.ts · models · mappers · dom
 app/core/             config · constants · enums · errors · guards · interceptors · mocks · models · services · utils
 app/pages/<sección>/  list | form | detail | dialog | components/<pieza>  (+ helpers -dialogo / -save-error / -accion-error /
                       -textos / .rutas; `dashboard/home/` es la única pantalla sin lista)
-                      secciones: dashboard, tramites/{plantillas,adopciones,fichas}, organismos, tipos-organismo, usuarios, roles,
+                      secciones: dashboard, tramites/{plantillas,asignaciones,adopciones,fichas}, organismos, tipos-organismo, usuarios, roles,
                       permisos, categorias, etiquetas, modalidades, destinatarios, eventos-de-vida, auditoria, feedback,
                       perfil (Mi perfil, de la sesión), preferencias (locales: `core/services/preferencias.service.ts`)
 app/pages/pages.module.ts   único NgModule: rutas lazy (`loadComponent`) bajo AdminLayout
@@ -47,17 +47,22 @@ environments/         environment{,.local,.staging,.prod}.ts → dataSource + fe
 - Roles del backend: SUPERADMIN, ADMIN_BACKOFFICE, ADMIN_ORGANIZATION, AGENT, MANAGER, USER.
 
 ## Trámites (modelo real — `PLAN_TRAMITES_API.md`)
-Plantilla provincial (`/api/procedure-template`) → adopción = "Trámite del organismo" (`/api/organism-procedure`, con vigencia) →
-ficha por localidad (`/api/organism-procedure-location`) → puntos de atención (`/api/attention-point`).
-Features: `plantillas`, `adopciones`, `fichas-locales`, `puntos-atencion`.
+Plantilla provincial (`/api/procedure-template`) → asignación a un organismo (`/api/procedure-template-assignment`, con vigencia) →
+adopción = "Trámite del organismo" (`/api/organism-procedure`, hereda esa vigencia) → ficha por localidad (`/api/organism-procedure-location`) → puntos de atención (`/api/attention-point`).
+Features: `plantillas`, `asignaciones`, `adopciones`, `fichas-locales`, `puntos-atencion`.
 - Ficha: `BORRADOR → EN_REVISION → PUBLICADO → DESPUBLICADO` (final: no se republica, se desactiva y se crea otra) y
   `EN_REVISION ↔ RECHAZADO` (con motivo). Publica, rechaza y despublica `PUBLISH_VARIANT`; envía a revisión `UPDATE_VARIANT`.
 - Única entre fichas **activas**: (adopción, localidad) y slug, este en toda la provincia.
+- Asigna y revoca Backoffice (SA, AB); adopta el organismo (`CREATE_ADOPTION`, sin elegir fechas). Editar o deshabilitar una
+  adopción exige alcance global (`AccessRule.alcanceGlobal`), aunque el JWT del organismo traiga el permiso.
+- Con alcance de organismo, plantillas y asignaciones solo traen lo asignado y vigente (el resto, 404 `4073`).
+- Revocar deshabilita la adopción y despublica sus fichas; reactivar no las recupera.
 - Deshabilitar una adopción (`DELETE`) despublica sus fichas, sin vuelta atrás; el `PUT` con `enabled: false`, no.
 - La cadena va toda con la misma fuente (se referencia por ids): mock en `ng serve`; real en `start:local`, staging y prod.
 
 ## Fuentes y versión del backend
-- **Backend mínimo: `cd1c702`.** Staging tiene `586b670`: no subir el front ahí hasta que desplieguen (`PEDIDOS_BACKEND.md`, OPS-1).
+- **Backend mínimo: `c47c980`.** Staging tiene `cd1c702` (comprobado el 2026-12-16): ahí va la rama `feat/alinear-backend-cd1c702`, no
+  una posterior, hasta que desplieguen (`PEDIDOS_BACKEND.md`, OPS-1).
 - `feedback`: real en `start:local`, staging y prod. `auditoria` y `analitica`: reales **solo** en `start:local`, porque el
   backend da 500 sin `e2e/backend-local/consultas-postgres.patch` (G-36). `dashboard`: siempre mock. En `ng serve`, los cuatro en mock.
 - Fechas del backend sin zona (`createdAt` y similares): siempre por `core/utils/hora-del-servidor.utils.ts` (supone UTC).

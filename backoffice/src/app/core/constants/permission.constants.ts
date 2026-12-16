@@ -32,7 +32,7 @@ export const PERMISSIONS = {
   UPDATE_ROLE: 'UPDATE_ROLE',
   DELETE_ROLE: 'DELETE_ROLE',
   // Trámite (plantillas provinciales, `/api/procedure-template`). `READ_PROCEDURE` también lo tiene
-  // ADMIN_ORGANIZATION desde `V2.31` (backend `586b670`): ve las plantillas y puede adoptarlas.
+  // ADMIN_ORGANIZATION desde `V2.31` (backend `586b670`): ve las que su organismo tiene asignadas.
   CREATE_PROCEDURE: 'CREATE_PROCEDURE',
   READ_PROCEDURE: 'READ_PROCEDURE',
   UPDATE_PROCEDURE: 'UPDATE_PROCEDURE',

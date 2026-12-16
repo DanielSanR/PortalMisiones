@@ -8,9 +8,9 @@ import { PlantillaFormValue, PlantillaVM } from '../models/plantilla.vm';
  * (vienen en `null`): los completa el facade.
  */
 export abstract class PlantillasDataSource {
-  /** Solo las activas (el backend filtra `active=true`). */
+  /** Solo las activas; con alcance de organismo, solo las que tiene asignadas y vigentes. */
   abstract list(): Observable<PlantillaVM[]>;
-  /** También devuelve las inactivas. */
+  /** También devuelve las inactivas. Con alcance de organismo, una sin asignación vigente → 404 `4073`. */
   abstract getById(id: string): Observable<PlantillaVM>;
   abstract create(form: PlantillaFormValue): Observable<PlantillaVM>;
   abstract update(id: string, form: PlantillaFormValue): Observable<PlantillaVM>;

@@ -29,7 +29,8 @@ import {
   AccionWorkflow, EstadoFicha, FichaLocalVM, FichasLocalesFacade, ResolverAccionesWorkflow,
 } from '@features/fichas-locales';
 import {
-  ACCIONES_UI, TEXTO_FUENTE_SIMULADA, confirmAccion, confirmDesactivar, nombreDeFicha, textoExito,
+  ACCIONES_UI, TEXTO_FUENTE_SIMULADA, confirmAccion, confirmDesactivar, motivoDeBloqueo, nombreDeFicha,
+  textoExito,
 } from '../ficha-textos';
 import { rechazarFicha } from '../ficha-rechazo-dialogo';
 import { FRAGMENTO_PUNTOS, RUTA_DETALLE_FICHA, RUTA_EDITAR_FICHA, RUTA_NUEVA_FICHA } from '../fichas.rutas';
@@ -253,6 +254,7 @@ export class FichasListComponent implements OnInit {
    */
   accionesDe(ficha: FichaLocalVM, accionesWorkflow: ResolverAccionesWorkflow): RowAction[] {
     const workflow = accionesWorkflow(ficha).map((accion): RowAction => ({
+      ...bloqueoDeFila(motivoDeBloqueo(ficha, accion)),
       label: ACCIONES_UI[accion].label,
       icon: ACCIONES_UI[accion].icon,
       danger: ACCIONES_UI[accion].danger,
@@ -369,6 +371,11 @@ export class FichasListComponent implements OnInit {
     if (inactivas) activos.push({ clave: 'inactivas', etiqueta: 'Incluye desactivadas' });
     return activos;
   }
+}
+
+/** Una acción bloqueada se ve, no actúa y dice por qué. */
+function bloqueoDeFila(motivo: string | null): Pick<RowAction, 'disabled' | 'disabledReason'> {
+  return motivo ? { disabled: true, disabledReason: motivo } : {};
 }
 
 /** Localidades con nombre que usa al menos una ficha, sin repetir y ordenadas. */

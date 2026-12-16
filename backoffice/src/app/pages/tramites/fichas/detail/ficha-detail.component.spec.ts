@@ -1,12 +1,13 @@
-import { Component, Directive, EventEmitter, Input, Output, TemplateRef, ViewContainerRef, inject } from '@angular/core';
+import { ApplicationRef, Component, Directive, EventEmitter, Input, Output, TemplateRef, ViewContainerRef, inject } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
-import { FichaLocalVM, FichasLocalesFacade } from '@features/fichas-locales';
+import { BehaviorSubject, Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
+import { LayoutChromeService } from '@core/services/layout-chrome.service';
+import { AccionWorkflow, FichaLocalVM, FichasLocalesFacade } from '@features/fichas-locales';
 import type { FormDialogData } from '@shared/components/form-dialog';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import {
@@ -36,6 +37,8 @@ class HistorialStub {
 }
 
 let SIMULADA = false;
+/** Transiciones que ofrece el facade en el test en curso. */
+let ACCIONES: AccionWorkflow[] = [];
 /** Lo que devuelve `FichasLocalesFacade.urlPublica` en el test en curso (`null` = la fuente no tiene). */
 let URL_PUBLICA: string | null = null;
 
@@ -75,7 +78,7 @@ describe('FichaDetailComponent', () => {
     facade = jasmine.createSpyObj<FichasLocalesFacade>('FichasLocalesFacade', ['getDetalle', 'urlPublica', 'ejecutar', 'rechazar', 'desactivar']);
     facade.getDetalle.and.returnValue(ficha instanceof Error ? throwError(() => ficha) : of(ficha));
     facade.urlPublica.and.returnValue(URL_PUBLICA);
-    Object.assign(facade, { accionesWorkflow$: of(() => []), fuenteSimulada: SIMULADA });
+    Object.assign(facade, { accionesWorkflow$: of(() => ACCIONES), fuenteSimulada: SIMULADA });
 
     await TestBed.configureTestingModule({
       imports: [FichaDetailComponent, NoopAnimationsModule],
@@ -291,6 +294,37 @@ describe('FichaDetailComponent', () => {
 
       expect(el().querySelector<HTMLAnchorElement>('.fichadet-publicacion a')!.getAttribute('href')).toBe('https://api/procedure/obtener-licencia-posadas');
       expect(el().querySelector('[data-aviso="vista-previa-no-vigente"]')).toBeNull();
+    });
+
+    describe('publicar según la vigencia del trámite', () => {
+      /** Los botones de la cabecera viven en el shell: acá se dibuja el template que la pantalla le pasa. */
+      async function botones(ficha: FichaLocalVM): Promise<(texto: string) => HTMLButtonElement> {
+        ACCIONES = ['publicar', 'rechazar'];
+        await crear(ficha);
+        const vista = (await firstValueFrom(TestBed.inject(LayoutChromeService).actions$))!.createEmbeddedView({});
+        TestBed.inject(ApplicationRef).attachView(vista);
+        vista.detectChanges();
+        const nodos = vista.rootNodes.filter((n): n is HTMLButtonElement => n instanceof HTMLButtonElement);
+        nodos.forEach((n) => el().appendChild(n)); // que el motivo y el clic se comporten como en la pantalla
+        return (texto) => nodos.find((n) => n.textContent!.trim() === texto)!;
+      }
+      afterEach(() => { ACCIONES = []; });
+
+      it('vencido: "Publicar" se ve no disponible y no abre la confirmación; "Rechazar" sigue disponible', async () => {
+        const boton = await botones({ ...FICHA, estado: 'EN_REVISION', adopcionNoVigente: 'vencida' });
+        expect(boton('Publicar').getAttribute('aria-disabled')).toBe('true');
+        expect(boton('Publicar').disabled).toBeFalse();
+        expect(boton('Rechazar').getAttribute('aria-disabled')).not.toBe('true');
+        boton('Publicar').click();
+        expect(TestBed.inject(MatDialog).open).not.toHaveBeenCalled();
+        expect(el().querySelector('.fichadet-ayuda')!.textContent)
+          .toContain('No se puede publicar porque el trámite del organismo ya venció.');
+      });
+
+      it('vigente: "Publicar" está disponible', async () => {
+        const boton = await botones({ ...FICHA, estado: 'EN_REVISION', adopcionNoVigente: null });
+        expect(boton('Publicar').getAttribute('aria-disabled')).not.toBe('true');
+      });
     });
 
     it('backend viejo, ficha sin contenido (B1): lo avisa, no muestra campos vacíos como reales ni enlaza a una adopción sin id', async () => {

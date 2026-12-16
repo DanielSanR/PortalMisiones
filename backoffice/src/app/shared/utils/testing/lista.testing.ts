@@ -6,7 +6,7 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar, MatSnackBarRef, TextOnlySnackBar } from '@angular/material/snack-bar';
 import { BehaviorSubject, EMPTY, Observable, Subject, defer, of, tap, throwError } from 'rxjs';
 import { UserRole } from '@core/enums/user-role.enum';
-import { AuthUser } from '@core/models/auth.model';
+import { AuthUser, SessionScope } from '@core/models/auth.model';
 import { AuthTokenService } from '@core/services/auth-token.service';
 
 /**
@@ -81,6 +81,8 @@ export interface MontajeDeLista<C> {
   permisos?: string[];
   /** Rol canónico de la sesión (SUPERADMIN por defecto: no recorta nada por rol). */
   rol?: UserRole;
+  /** Alcance de la sesión (global por defecto). */
+  alcance?: SessionScope;
 }
 
 /** Un aviso (snackbar) pedido por la pantalla. */
@@ -91,10 +93,10 @@ export interface AvisoVisto {
   clase: unknown;
 }
 
-function usuario(permisos: string[], rol: UserRole): AuthUser {
+function usuario(permisos: string[], rol: UserRole, scope: SessionScope): AuthUser {
   return {
     id: 'u-prueba', email: 'prueba@misiones.gob.ar', nombre: 'Prueba', apellido: 'Lista',
-    role: rol, roles: [rol], roleCodes: [rol], permissions: permisos,
+    role: rol, roles: [rol], roleCodes: [rol], permissions: permisos, scope,
   } as AuthUser;
 }
 
@@ -104,7 +106,7 @@ export function montarLista<C>(montaje: MontajeDeLista<C>): ListaPO<C> {
     imports: [montaje.componente],
     providers: [provideRouter([]), provideNoopAnimations(), ...montaje.providers],
   });
-  TestBed.inject(AuthTokenService).setUserData(usuario(montaje.permisos ?? [], montaje.rol ?? UserRole.SUPERADMIN));
+  TestBed.inject(AuthTokenService).setUserData(usuario(montaje.permisos ?? [], montaje.rol ?? UserRole.SUPERADMIN, montaje.alcance ?? 'global'));
   const avisos: AvisoVisto[] = [];
   // Por el prototipo: una pantalla que importa `MatSnackBarModule` recibe su propia instancia del servicio.
   spyOn(MatSnackBar.prototype, 'open').and.callFake((mensaje: string, accion?: string, config?) => {

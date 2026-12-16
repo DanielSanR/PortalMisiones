@@ -16,15 +16,15 @@
   @if (estado.tipo !== 'ok') {
     <app-estado-carga [tipo]="estado.tipo" [noExiste]="estado.tipo === 'error' && estado.noExiste"
         cargandoTexto="Cargando plantilla…"
-        [titulo]="estado.tipo === 'error' && estado.noExiste ? textosInexistente.titulo : 'No pudimos cargar la plantilla'"
-        [texto]="estado.tipo === 'error' && estado.noExiste ? textosInexistente.texto : 'Revisá tu conexión e intentá de nuevo. Si sigue, avisá a Soporte.'"
+        [titulo]="estado.tipo === 'error' && estado.noExiste ? ((textosInexistente$ | async)?.titulo ?? '') : 'No pudimos cargar la plantilla'"
+        [texto]="estado.tipo === 'error' && estado.noExiste ? ((textosInexistente$ | async)?.texto ?? '') : 'Revisá tu conexión e intentá de nuevo. Si sigue, avisá a Soporte.'"
         volverTexto="Ir al listado" (reintentar)="reintentar()" (volver)="volverAlListado()">
     </app-estado-carga>
   } @else {
     <div class="plantdet">
       <app-membrete icono="files" [titulo]="estado.valor.plantilla.titulo" tituloVacio="Plantilla sin título"
                     [datos]="estado.valor.membrete"
-                    [aviso]="estado.valor.plantilla.activa ? '' : 'Está desactivada: no aparece en el listado y no se puede adoptar.'">
+                    [aviso]="estado.valor.plantilla.activa ? '' : 'Está desactivada: no aparece en el listado y no se puede asignar ni adoptar.'">
         <span membretePill class="pill pill--bordered" [class.pill--active]="estado.valor.plantilla.activa"
               [class.pill--inactive]="!estado.valor.plantilla.activa">
           <span class="pill__dot" aria-hidden="true"></span>
@@ -101,7 +101,7 @@
           </section>
         </div>
 
-        <aside class="ficha-paneles__columna" aria-label="Datos recomendados y organismos que la adoptaron">
+        <aside class="ficha-paneles__columna" aria-label="Datos recomendados, organismos asignados y organismos que la adoptaron">
           <section class="ficha-paneles__panel ficha-paneles__panel--corrido" aria-labelledby="plantdet-recomendados">
             <div class="ficha-paneles__barra">
               <h3 class="ficha-paneles__titulo" id="plantdet-recomendados">Datos recomendados</h3>
@@ -121,11 +121,26 @@
             </ul>
           </section>
 
+          <!-- Dos pasos distintos: primero se asigna (quién la puede adoptar) y después el organismo la adopta (quién ya la ofrece). -->
+          <section class="ficha-paneles__panel ficha-paneles__panel--corrido" aria-labelledby="plantdet-asignaciones" *appHasPermission="'READ_ADOPTION'">
+            <div class="ficha-paneles__barra">
+              <h3 class="ficha-paneles__titulo" id="plantdet-asignaciones">Organismos asignados</h3>
+            </div>
+            <div class="plantdet-organismos">
+              <p class="ficha-paneles__subtitulo">A quiénes se la asignaron, en qué período y en qué estado está cada una.</p>
+              <app-asignaciones-de-plantilla [plantillaId]="estado.valor.plantilla.id"></app-asignaciones-de-plantilla>
+            </div>
+            <p class="plantdet-pie">
+              <a class="detail-link plantdet-pie__link" [routerLink]="rutaAsignaciones" [queryParams]="soloDeLaPlantilla(estado.valor.plantilla.id)">Ver en Asignaciones</a>
+            </p>
+          </section>
+
           <section class="ficha-paneles__panel ficha-paneles__panel--corrido" aria-labelledby="plantdet-adopciones" *appHasPermission="'READ_ADOPTION'">
             <div class="ficha-paneles__barra">
               <h3 class="ficha-paneles__titulo" id="plantdet-adopciones">Organismos que la adoptaron</h3>
             </div>
-            <div class="plantdet-adopciones">
+            <div class="plantdet-organismos">
+              <p class="ficha-paneles__subtitulo">Quiénes ya la ofrecen como trámite del organismo.</p>
               <app-adopciones-de-plantilla [plantillaId]="estado.valor.plantilla.id"></app-adopciones-de-plantilla>
             </div>
             <p class="plantdet-pie">

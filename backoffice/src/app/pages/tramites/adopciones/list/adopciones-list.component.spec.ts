@@ -1,10 +1,10 @@
 import { TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { BehaviorSubject, defer, of, tap } from 'rxjs';
 import { AdopcionVM, AdopcionesFacade } from '@features/adopciones';
 import {
-  FuenteDePrueba, ListaPO, describeLista, desmontarLista, espiarDialogos, montarLista,
+  FuenteDePrueba, ListaPO, describeLista, desmontarLista, montarLista,
 } from '@shared/utils/testing/lista.testing';
 import { AdopcionesListComponent } from './adopciones-list.component';
 
@@ -20,7 +20,6 @@ function crear(lista: AdopcionVM[]): AdopcionesListComponent {
   const adopciones$ = new BehaviorSubject<AdopcionVM[]>(lista);
   const facade = {
     adopciones$,
-    puedeAdoptar: () => false,
     loadAdopciones: () => defer(() => {
       adopciones$.next([]);
       return of(lista).pipe(tap((l) => adopciones$.next(l)));
@@ -38,7 +37,7 @@ describe('AdopcionesListComponent', () => {
     const componente = crear([]);
     let vista: { hayFiltros: boolean; emptyActionLabel: string } | null = null;
     const sub = componente.lista.vista$.subscribe((v) => { vista = v; });
-    expect(vista!.emptyActionLabel).toBe('Adoptar trámite');
+    expect(vista!.emptyActionLabel).toBe('Ver asignaciones');
     componente.lista.searchCtrl.setValue('licencia');
     tick(250);
     expect(vista!.hayFiltros).toBeTrue();
@@ -68,12 +67,12 @@ const ADOPCIONES: AdopcionVM[] = TRAMITES.map((plantillaTitulo, i) => ({
   plantillaTitulo,
   estadoVigencia: i === 11 ? 'programada' : 'vigente',
 }) as AdopcionVM);
-const PERMISOS_ADOPCIONES = ['READ_ADOPTION', 'CREATE_ADOPTION', 'DELETE_ADOPTION', 'READ_PROCEDURE', 'READ_ORGANISM'];
+const PERMISOS_ADOPCIONES = ['READ_ADOPTION', 'CREATE_ADOPTION', 'UPDATE_ADOPTION', 'DELETE_ADOPTION', 'READ_PROCEDURE', 'READ_ORGANISM'];
 
 const facadeDePrueba = (fuente: FuenteDePrueba<AdopcionVM>) => [{
   provide: AdopcionesFacade,
   useValue: {
-    adopciones$: fuente.filas$, loadAdopciones: fuente.cargar, deshabilitar: fuente.eliminar, puedeAdoptar: () => true,
+    adopciones$: fuente.filas$, loadAdopciones: fuente.cargar, deshabilitar: fuente.eliminar,
   },
 }];
 
@@ -87,8 +86,7 @@ describeLista<AdopcionVM>({
   permisos: PERMISOS_ADOPCIONES,
   contador: (n) => `${n} trámites`,
   errorTitulo: 'No pudimos cargar los trámites del organismo',
-  vacio: { titulo: 'Todavía no hay trámites del organismo', cta: 'Adoptar trámite' },
-  sinCrear: { permisos: ['READ_ADOPTION'] },
+  vacio: { titulo: 'Todavía no hay trámites del organismo', cta: 'Ver asignaciones' },
   sinResultados: { texto: 'Ningún trámite coincide con la búsqueda o los filtros aplicados.', cta: 'Limpiar filtros' },
   busqueda: { termino: 'obtener', esperadas: (a) => (a.plantillaTitulo ?? '').includes('Obtener') },
   ordenPorNombre: 'Trámite',
@@ -100,15 +98,9 @@ describeLista<AdopcionVM>({
   },
 });
 
-describe('AdopcionesListComponent · filtros y adopción', () => {
+describe('AdopcionesListComponent · filtros y alcance', () => {
   let po: ListaPO<AdopcionesListComponent>;
   let fuente: FuenteDePrueba<AdopcionVM>;
-
-  beforeAll(async () => {
-    // `abrirFormDialog` baja el diálogo en diferido: dentro de `fakeAsync` ese `import()` solo se resuelve si el
-    // módulo ya está cargado. Sin esto la prueba dependía de que otro spec lo hubiera bajado antes (orden aleatorio).
-    await import('@shared/components/form-dialog/form-dialog.component');
-  });
 
   function montar(): void {
     fuente = new FuenteDePrueba(ADOPCIONES);
@@ -138,6 +130,15 @@ describe('AdopcionesListComponent · filtros y adopción', () => {
     flush();
   }));
 
+  it('sin trámites, el CTA lleva a Asignaciones, que es donde se adopta', fakeAsync(() => {
+    po = montarLista({ componente: AdopcionesListComponent, providers: facadeDePrueba(new FuenteDePrueba<AdopcionVM>([])), permisos: PERMISOS_ADOPCIONES });
+    const navegar = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    po.asentar();
+    po.vacio()!.cta!.click();
+    expect(navegar).toHaveBeenCalledOnceWith(['/dashboard/tramites/asignaciones']);
+    flush();
+  }));
+
   it('si el organismo elegido deja de estar en la lista (se deshabilitó su última adopción), deja de filtrar', fakeAsync(() => {
     montar();
     po.fixture.componentInstance.organismoCtrl.setValue('o-2');
@@ -151,20 +152,27 @@ describe('AdopcionesListComponent · filtros y adopción', () => {
     flush();
   }));
 
-  it('al adoptar avisa con la acción "Ver" durante 5 segundos; una adopción programada lo aclara', fakeAsync(() => {
-    montar();
-    const dialogos = espiarDialogos();
-    void po.fixture.componentInstance.onAdoptar();
-    po.asentar(); // el formulario se baja en diferido
-    dialogos.cerrar(ADOPCIONES[0]);
-    po.asentar();
-    expect(po.avisos).toEqual([{ mensaje: 'Trámite adoptado', accion: 'Ver', duracion: 5000, clase: 'snackbar-success' }]);
+  for (const [alcance, opciones] of [['organismo', []], ['global', ['Deshabilitar']]] as const) {
+    it(`con el permiso y alcance ${alcance}, el menú de la fila ofrece: ${opciones.join() || 'nada'}`, fakeAsync(() => {
+      po = montarLista({
+        componente: AdopcionesListComponent, providers: facadeDePrueba(new FuenteDePrueba(ADOPCIONES)), permisos: PERMISOS_ADOPCIONES, alcance,
+      });
+      po.asentar();
+      expect(po.filas().length).toBe(10);
+      expect(po.opcionesDelMenu(0)).toEqual([...opciones]);
+      flush();
+    }));
+  }
 
-    void po.fixture.componentInstance.onAdoptar();
+  it('sin título disponible lo dice, y nunca muestra el id de la plantilla', fakeAsync(() => {
+    po = montarLista({
+      componente: AdopcionesListComponent, permisos: PERMISOS_ADOPCIONES,
+      providers: facadeDePrueba(new FuenteDePrueba<AdopcionVM>([{ ...ADOPCIONES[0], plantillaTitulo: null }])),
+    });
     po.asentar();
-    dialogos.cerrar(ADOPCIONES[11]);
-    po.asentar();
-    expect(po.mensajesDeAviso()[1]).toBe('Trámite adoptado. Va a estar vigente desde la fecha de inicio');
+    expect(po.nombres('.adoplist-plantilla')).toEqual(['No disponible']);
+    expect(po.host.textContent).not.toContain('p-1');
+    expect(po.accionPrincipal(0)!.getAttribute('aria-label')).toBe('Ver el trámite del organismo sin nombre disponible');
     flush();
   }));
 });

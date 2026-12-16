@@ -28,8 +28,8 @@ describe('PlantillaDetailComponent', () => {
     Array.from(raiz.querySelectorAll('button')).map((b) => b.textContent!.trim());
   const dialog = (): MatDialog => fixture.debugElement.injector.get(MatDialog);
 
-  function crear(detalle$: Observable<PlantillaVM>): void {
-    facade = jasmine.createSpyObj<PlantillasFacade>('PlantillasFacade', ['getDetalle', 'desactivar']);
+  function crear(detalle$: Observable<PlantillaVM>, soloAsignadas = false): void {
+    facade = jasmine.createSpyObj<PlantillasFacade>('PlantillasFacade', ['getDetalle', 'desactivar'], { soloAsignadas$: of(soloAsignadas) });
     facade.getDetalle.and.returnValue(detalle$);
     TestBed.configureTestingModule({
       imports: [PlantillaDetailComponent, NoopAnimationsModule],
@@ -89,12 +89,18 @@ describe('PlantillaDetailComponent', () => {
       expect(el().querySelector('.plantdet')).not.toBeNull();
     });
 
+    it('la posible falta de asignación se nombra solo con alcance de organismo', () => {
+      crear(throwError(() => ({ status: 404 })), true);
+      expect(el().querySelector('.load-state')!.textContent).toContain('no esté asignada a tu organismo');
+    });
+
     it('si no existe lo dice con texto propio y la única salida es el listado', () => {
       crear(throwError(() => new HttpErrorResponse({ status: 404 })));
 
       const error = el().querySelector('.load-state[role="alert"]')!;
       expect(error.querySelector('.load-state__icono i.ph-file-x')).not.toBeNull();
       expect(error.querySelector('h2.load-state__titulo')!.textContent).toBe('Esa plantilla no existe');
+      expect(error.textContent).not.toContain('organismo');
       expect(botones(error.querySelector('.load-state__acciones')!)).toEqual(['Ir al listado']);
 
       error.querySelector<HTMLButtonElement>('.load-state__acciones button')!.click();

@@ -14,3 +14,13 @@ export function finDelDia(fecha: Date): Date {
 export function hoy(): Date {
   return inicioDelDia(new Date());
 }
+
+/** Fecha corta es-AR (DD/MM/YYYY), para textos armados en código. En un template, `date: 'dd/MM/yyyy'`. */
+export function fechaCorta(fecha: Date): string {
+  return fecha.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+/** Una vigencia en palabras: "del 01/03/2026 al 31/12/2026" o "desde el 01/03/2026, sin fecha de fin". */
+export function vigenciaEnPalabras(desde: Date, hasta: Date | null): string {
+  return hasta ? `del ${fechaCorta(desde)} al ${fechaCorta(hasta)}` : `desde el ${fechaCorta(desde)}, sin fecha de fin`;
+}

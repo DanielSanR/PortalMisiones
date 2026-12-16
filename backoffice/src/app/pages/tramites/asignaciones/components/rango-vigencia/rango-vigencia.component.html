@@ -1,0 +1,8 @@
+<span class="rangovig">
+  <span>{{ desde | date: 'dd/MM/yyyy' }}</span>
+  <span class="rangovig__hasta">
+    <i class="ph ph-arrow-right" aria-hidden="true"></i>
+    <span class="cdk-visually-hidden">hasta</span>
+    {{ hasta ? (hasta | date: 'dd/MM/yyyy') : 'sin fin' }}
+  </span>
+</span>

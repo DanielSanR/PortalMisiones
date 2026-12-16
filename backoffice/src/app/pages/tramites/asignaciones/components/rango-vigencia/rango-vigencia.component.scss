@@ -1,0 +1,19 @@
+// "desde → hasta" en cifras tabulares. Si no entra en una línea, se parte antes de la flecha, nunca dentro de una fecha.
+.rangovig {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--theme-space-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  &__hasta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--theme-space-xs);
+  }
+
+  i.ph {
+    color: var(--theme-text-tertiary);
+  }
+}

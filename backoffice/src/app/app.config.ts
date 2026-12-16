@@ -33,6 +33,7 @@ import { provideCategoriasFeature } from './core/features/categorias/categorias.
 import { provideTiposOrganismoFeature } from './core/features/tipos-organismo/tipos-organismo.providers';
 import { provideDestinatariosFeature } from './core/features/destinatarios/destinatarios.providers';
 import { providePlantillasFeature } from './core/features/plantillas/plantillas.providers';
+import { provideAsignacionesFeature } from './core/features/asignaciones/asignaciones.providers';
 import { provideAdopcionesFeature } from './core/features/adopciones/adopciones.providers';
 import { provideFichasLocalesFeature } from './core/features/fichas-locales/fichas-locales.providers';
 import { providePuntosAtencionFeature } from './core/features/puntos-atencion/puntos-atencion.providers';
@@ -72,6 +73,7 @@ export const appConfig: ApplicationConfig = {
     ...provideTiposOrganismoFeature(),
     ...provideDestinatariosFeature(),
     ...providePlantillasFeature(),
+    ...provideAsignacionesFeature(),
     ...provideAdopcionesFeature(),
     ...provideFichasLocalesFeature(),
     ...providePuntosAtencionFeature(),

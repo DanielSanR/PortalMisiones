@@ -10,13 +10,14 @@
 > `GlobalExceptionHandler`, migraciones SQL). **Sincronizado con el commit `d800be0` (dev, 2026-07-29).**
 > Última actualización: 2026-07-29. **Relevamientos posteriores:** `2e41090` (§7.0), `0ea13a0` (§7.0.1), `23fd8f9`
 > (§7.0.2), `58d383a` (dev, 2026-11-16, migraciones hasta `V2.30`; §7.0.3), `586b670` (dev, 2026-11-18, migraciones
-> hasta `V2.31`; §7.0.4) y **`cd1c702` (dev, 2026-12-10, migraciones hasta `V2.35`; §7.0.5)**.
+> hasta `V2.31`; §7.0.4), `cd1c702` (dev, 2026-12-10, migraciones hasta `V2.35`; §7.0.5) y **`c47c980` (dev, 2026-12-16,
+> migraciones hasta `V2.36`; §7.0.6)**: la adopción pide antes una asignación. Donde §5.5 y §7.0.x digan otra cosa, vale §7.0.6.
 >
 > **🆕 Revisión `cd1c702` (2026-12-14) — qué se tocó en este documento:** `429` con `Retry-After` en login y recuperación
 > (§1.4, §1.6, §2, §6.1); `role` y `activeAssignments` en todas las respuestas de usuario (§3.2); permiso
 > `MODERATE_FEEDBACK` (§4.2); rechazo con motivo, historial de versiones, `DESPUBLICADO` sin vuelta, unicidad solo entre
 > fichas activas y baja en cascada de la adopción (§5.5); feedback, auditoría y analítica (§5.6, nueva). Resumen en
-> §7.0.5. **No está en staging**, que sigue en `586b670` (`origin/staging` @ `0a555df`, al 2026-12-14). Lo marcado
+> §7.0.5. **En staging, comprobado el 2026-12-16** (responden feedback, versiones y motivo de rechazo). Lo marcado
 > "probado" se ejecutó contra el backend en Docker de `e2e/backend-local/` (`cd1c702` más un parche de consultas, §5.6);
 > el resto está leído en el código.
 >
@@ -1024,11 +1025,12 @@ Convención: **reads públicos**; 💥 **escrituras por PERMISO** (antes `hasAny
 > permisos y roles del seed en **§7.0.2**, novedades de `58d383a` en **§7.0.3**, de `586b670` en **§7.0.4** y de `cd1c702` en **§7.0.5**; gaps y bugs abiertos en
 > **`PEDIDOS_BACKEND.md`**; plan y estado del front en **`PLAN_TRAMITES_API.md`** (§9).
 
-El trámite son **4 recursos encadenados** (plantilla → adopción → ficha por localidad → puntos de atención):
+El trámite son **5 recursos encadenados** (plantilla → asignación → adopción → ficha por localidad → puntos de atención):
 
 | Recurso | Ruta | Permisos | Nombre en la UI | Feature del front | Fuente hoy |
 |---|---|---|---|---|---|
 | Plantilla provincial (`ProcedureTemplate`, alcance global) | `/api/procedure-template` | `READ/CREATE/UPDATE/DELETE_PROCEDURE` | Plantillas provinciales | `plantillas` | real en `start:local`, staging y prod; mock en `ng serve` (va con el resto de la cadena) |
+| 🆕 Asignación a un organismo (`ProcedureTemplateAssignment`, §7.0.6) | `/api/procedure-template-assignment` · `POST /{id}/adopt` | `READ/CREATE/UPDATE/DELETE_ADOPTION`; escribir exige además rol SA o AB | Asignaciones | `asignaciones` | real en `start:local`, staging y prod (requiere backend >= `c47c980`); mock en `ng serve` |
 | Adopción por organismo (`OrganismProcedure`, vigencia `effectiveFrom/To`) | `/api/organism-procedure` | `READ/CREATE/UPDATE/DELETE_ADOPTION` | Trámites del organismo | `adopciones` | real en `start:local`, staging y prod; mock en `ng serve` |
 | Ficha por localidad (`OrganismProcedureLocation`, OTL) + workflow | `/api/organism-procedure-location` · `POST /{id}/submit-review` · `/publish` · 🆕 `/reject` · `/unpublish` · 🆕 `GET /{id}/versions` | `READ/CREATE/UPDATE_VARIANT`, `PUBLISH_VARIANT` (publicar, rechazar, despublicar; `DELETE` con `UPDATE_VARIANT`) | Fichas por localidad | `fichas-locales` | real en `start:local`, staging y prod (rechazo y versiones requieren backend >= `cd1c702`); mock en `ng serve` |
 | Punto de atención (`AttentionPoint`, cuelga de la ficha) | `/api/attention-point` | `READ/CREATE/UPDATE/DELETE_ATTENTION_POINT` | Puntos de atención (panel del detalle de la ficha) | `puntos-atencion` | misma fuente que fichas |
@@ -1241,10 +1243,46 @@ si falta token · `400` `{ "success": false, "message": "Error al verificar el r
 
 ## 7. Discrepancias y pendientes (LEER)
 
+### 7.0.6 `origin/dev` @ `c47c980` (2026-12-16) — asignación de plantillas separada de la adopción
+
+**Resumen:** PPDT-69 (`75fd2a5`) y PPDT-70 (`3a3a887`), migración `V2.36`. **No está en staging** al 2026-12-16 (ahí corre
+`cd1c702`). Probado por API y pantalla contra el backend local (`e2e/tramos/07_permisos_adopcion.py` y `08_asignaciones.py`).
+
+Plantilla → **asignación** (Backoffice, a un organismo, con vigencia) → **adopción** (el organismo) → ficha → puntos de atención.
+
+`/api/procedure-template-assignment`
+
+| Método | Ruta | Autorización | Notas |
+|---|---|---|---|
+| GET | `/?procedureTemplateId=&organismId=` · `/{id}` | `READ_ADOPTION` | Global: todas, también revocadas y vencidas. Organismo: solo las propias vigentes (el resto, 404 `4073`) |
+| POST | `/` | `CREATE_ADOPTION` **y** rol SUPERADMIN o ADMIN_BACKOFFICE | 201 |
+| PUT | `/{id}` | `UPDATE_ADOPTION` y esos roles | Reemplazo total. `active: false` revoca |
+| DELETE | `/{id}` | `DELETE_ADOPTION` y esos roles | Revoca |
+| POST | `/{id}/adopt` | `CREATE_ADOPTION` (SA, AB, AO) | Sin cuerpo: copia la vigencia. Devuelve la adopción. Igual que `POST /api/organism-procedure/adopt/{id}` |
+
+- **Request:** `procedureTemplateId*`, `organismId*`, `effectiveFrom*`, `effectiveTo?`, `active?`. **Response:** esos campos más `id` y
+  `adoptionStatus`: `REVOCADA` > `VENCIDA` > `ADOPTADA` > `PENDIENTE`. Una futura dice `PENDIENTE` y no se puede adoptar (404); una
+  vencida dice `VENCIDA` aunque su adopción siga habilitada.
+- **Errores:** `4080` (409, se pisa con otra activa, o ya adoptada), `4012` (400, fechas), `4073` (404, plantilla, organismo o
+  asignación inexistente, inactiva o no vigente), `4077` (409, revocar con una ficha publicada e inactiva: G-41), `4029` (403).
+- Revocar deshabilita la adopción y despublica sus fichas. Reactivar no las recupera. Cambiar las fechas no cambia las de la adopción.
+
+Cambios en lo existente:
+- 💥 `/api/organism-procedure`: `POST`, `PUT` y `DELETE` exigen alcance global (AO y AGENT → 403 `4029` aunque tengan el permiso).
+  `POST` y `PUT` exigen una asignación vigente (si no, 404 `4073`). Request y response suman `assignmentId`; mandarlo siempre en el
+  `PUT` (G-45). El `DELETE` no toca la asignación: se puede volver a adoptar y crea otra adopción.
+- 💥 `/api/procedure-template`: con alcance de organismo, lista y detalle solo traen las asignadas vigentes. Suma
+  `procedureTemplateId`, `assignmentId` y `adoptionStatus` (`null` con alcance global), y `GET /available`.
+- Publicar una ficha con la adopción deshabilitada o fuera de vigencia → 409 `4077`.
+- Auditoría: entidad `PROCEDURE_TEMPLATE_ASSIGNMENT` (`CREATE`, `UPDATE`, `DELETE`).
+- `V2.36` crea una asignación por cada adopción existente, con el mismo id y `active = enabled`.
+
+**Sin cambios en `c47c980`:** el resto de los pedidos abiertos (`PEDIDOS_BACKEND.md`).
+
 ### 7.0.5 `origin/dev` @ `cd1c702` (2026-12-10) — rechazo, versiones, auditoría, moderación y analítica
 
-**Resumen:** 20 commits sobre `586b670`, migraciones `V2.32` a `V2.35`. **No está en staging** al 2026-12-14
-(`origin/staging` @ `0a555df` contiene solo `586b670`; OPS-1 reabierto). Probado por API y pantalla contra el backend local
+**Resumen:** 20 commits sobre `586b670`, migraciones `V2.32` a `V2.35`. **En staging**, comprobado el 2026-12-16
+(OPS-1). Probado por API y pantalla contra el backend local
 (`e2e/backend-local/` + `e2e/tramos/`), salvo lo marcado como leído en cada sección. Pedidos en `PEDIDOS_BACKEND.md`
 (auditoría 2026-12-14).
 
@@ -1551,7 +1589,7 @@ Orden sugerido (lo desbloqueado por backend primero):
 
 *Generado a partir del código de `D:/proyectos/PortalMisiones-backend/backend` @ commit `d800be0` (dev, 2026-07-29);
 actualizado con los relevamientos de `origin/dev` @ `2e41090` (§7.0), `0ea13a0` (§7.0.1), `23fd8f9` (2026-10-10, §7.0.2),
-`58d383a` (2026-11-16, §7.0.3), `586b670` (2026-11-18, §7.0.4) y `cd1c702` (2026-12-10, §7.0.5).
+`58d383a` (2026-11-16, §7.0.3), `586b670` (2026-11-18, §7.0.4), `cd1c702` (2026-12-10, §7.0.5) y `c47c980` (2026-12-16, §7.0.6).
 Ante dudas, contrastar con Swagger en vivo (`/swagger-ui.html`) y la colección Postman del backend
 (`docs/Portal_Tramite_Misiones.postman_collection.json`, actualizada en `PPDT-20` con los permisos por endpoint).*
 

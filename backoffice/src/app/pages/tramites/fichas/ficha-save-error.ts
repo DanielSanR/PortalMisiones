@@ -3,7 +3,7 @@ import { API_CODES } from '@core/constants/api-codes.constants';
 import { extractErrorCode, extractErrorMessage } from '@core/models/api-response.model';
 import { textoDeErrorHttp } from '@core/utils/http-error-text.utils';
 import { ConflictoDeCampo, aplicarErrorDeGuardado } from '@core/utils/save-error.utils';
-import { FichaSinContenidoError } from '@features/fichas-locales';
+import { AccionWorkflow, FichaSinContenidoError } from '@features/fichas-locales';
 
 /**
  * Texto prudente para el `5000` de las ACCIONES sobre la ficha (workflow, rechazar, desactivar). El backend
@@ -67,7 +67,8 @@ export const TEXTO_DESPUBLICACION_FALLIDA =
  */
 export const TEXTO_ADOPCION_NO_VIGENTE =
   'El trámite del organismo ya no está vigente (lo deshabilitaron, todavía no empezó a regir o ya venció), '
-  + 'así que no se le pueden crear ni editar fichas. Revisá su vigencia en Trámites del organismo.';
+  + 'así que no se le pueden crear ni editar fichas. Podés ver su vigencia en Trámites del organismo; si tu cuenta '
+  + 'no puede cambiarla, pedíselo a la administración del backoffice.';
 
 /** 404 `4073` con la etiqueta `Location`. */
 export const TEXTO_LOCALIDAD_INEXISTENTE = 'La localidad elegida ya no existe. Recargá y elegí otra.';
@@ -148,19 +149,26 @@ export function mensajeErrorGuardado(err: unknown, form: FormGroup | undefined):
   return aplicarErrorDeGuardado(err, form, CONFLICTOS_FICHA, FALLBACK_FICHA);
 }
 
+/** 409 `4077` al publicar: el backend usa el mismo código para las tres causas, así que se dicen las tres. */
+export const TEXTO_NO_SE_PUBLICO =
+  'La ficha no se publicó: puede que el trámite del organismo no esté vigente o esté deshabilitado, o que la ficha haya cambiado '
+  + 'de estado. Recargá para ver cómo están ahora.';
+
 export const FALLBACK_ACCION = 'No se pudo completar la acción. Intentá de nuevo; si sigue, avisá a Soporte.';
 
 /**
  * Texto del error de una acción sobre la ficha (workflow, rechazar o desactivar), ya traducido. SIEMPRE un texto propio:
  * el `message` del backend no se muestra nunca (viene en otro registro, a veces en inglés o como clave cruda).
+ * `accion`: al publicar, un `4077` también es que el trámite del organismo no está vigente; el backend no lo distingue.
  * Se decide primero por código de negocio y después por status. Es el `errorDeAccion` de los confirm de la ficha.
  */
-export function mensajeErrorAccion(err: unknown): string {
+export function mensajeErrorAccion(err: unknown, accion?: AccionWorkflow): string {
   const status = (err as { status?: number } | null)?.status;
   const body = (err as { error?: unknown } | null)?.error;
   const code = extractErrorCode(body);
   if (status === 403 || code === API_CODES.NO_PERMISSION) return 'No tenés permiso para hacer esto con la ficha.';
   if (code === API_CODES.PUBLICATION_TRANSITION_INVALID) {
+    if (accion === 'publicar' || accion === 'enviar-y-publicar') return TEXTO_NO_SE_PUBLICO;
     return 'La ficha cambió de estado y esta acción ya no corresponde. Recargá para ver su estado actual.';
   }
   if (code === API_CODES.CONCURRENT_MODIFICATION) return TEXTO_EDICION_CONCURRENTE;

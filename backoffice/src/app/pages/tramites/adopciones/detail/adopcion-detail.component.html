@@ -30,22 +30,31 @@
 
     <div class="ficha-paneles ficha-paneles--separados">
      <div class="ficha-paneles__columna">
-      <div class="ficha-paneles__grid ficha-paneles__grid--lateral-ancho">
+      <div class="ficha-paneles__grid ficha-paneles__grid--lateral-ancho adopdet-grid">
         <section class="ficha-paneles__panel" aria-labelledby="adopdet-datos">
           <h3 class="ficha-paneles__titulo" id="adopdet-datos">Datos</h3>
-          <dl class="detail-fields">
+          <dl class="detail-fields adopdet-datos">
             <div class="detail-field">
               <dt class="detail-field__label">Plantilla provincial</dt>
               <dd class="detail-field__value">
                 <span [class.detail-field__value--muted]="!estado.valor.plantillaTitulo">{{ estado.valor.plantillaTitulo ?? noDisponible }}</span>
-                <a class="detail-link" [routerLink]="[rutaPlantilla, estado.valor.plantillaId]" *appHasPermission="'READ_PROCEDURE'">
-                  Ver plantilla <i class="ph ph-arrow-up-right" aria-hidden="true"></i>
-                </a>
+                <!-- Sin título, esta sesión no puede leer la plantilla (p. ej. venció su asignación): el enlace daría "no existe". -->
+                @if (estado.valor.plantillaTitulo) {
+                  <a class="detail-link" [routerLink]="[rutaPlantilla, estado.valor.plantillaId]" *appHasPermission="'READ_PROCEDURE'">
+                    Ver plantilla <i class="ph ph-arrow-up-right" aria-hidden="true"></i>
+                  </a>
+                }
               </dd>
             </div>
             <div class="detail-field">
               <dt class="detail-field__label">Organismo</dt>
               <dd class="detail-field__value" [class.detail-field__value--muted]="!estado.valor.organismoNombre">{{ estado.valor.organismoNombre ?? noDisponible }}</dd>
+            </div>
+            <div class="detail-field">
+              <dt class="detail-field__label">Asignación</dt>
+              <dd class="detail-field__value">
+                <app-asignacion-de-adopcion [asignacionId]="estado.valor.asignacionId"></app-asignacion-de-adopcion>
+              </dd>
             </div>
             <div class="detail-field">
               <dt class="detail-field__label">Vigente desde</dt>

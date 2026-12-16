@@ -12,7 +12,7 @@ export interface VigenciaDeAdopcion {
  *
  * SUPUESTO (sin confirmar en staging/prod, ver M-1): `effectiveFrom`/`effectiveTo` son `LocalDateTime` del
  * backend, sin zona. El front los lee y los escribe como hora de pared del NAVEGADOR (`parseLocalDateTime` /
- * `toLocalDateTime` del mapper de adopciones), y acá se asume que el reloj del backend marca esa misma hora de
+ * `toLocalDateTime` de `core/utils`), y acá se asume que el reloj del backend marca esa misma hora de
  * pared (`LocalDateTime.now()` en la zona de Misiones, UTC-3). Eso vale con el backend corriendo en una máquina
  * en hora argentina; NO vale si su JVM corre en UTC —la imagen `eclipse-temurin:17-jre` del Dockerfile no fija
  * `TZ` ni `user.timezone`, y el backend no configura `spring.jackson.time-zone` ni `hibernate.jdbc.time_zone`—:

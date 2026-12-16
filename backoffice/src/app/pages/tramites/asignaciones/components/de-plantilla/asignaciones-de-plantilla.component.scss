@@ -1,0 +1,57 @@
+// ==========================================================================
+// "Organismos asignados" (dentro del panel del detalle de plantilla): una fila
+// por asignación — organismo (link a la lista) y estado arriba, vigencia debajo.
+// ==========================================================================
+
+@use 'shared-styles/mixins' as *;
+
+.asigplant {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.asigplant-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--theme-space-xs) var(--theme-space-md);
+  padding: var(--theme-space-sm) 0;
+  border-bottom: 1px solid var(--theme-border-subtle);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &__organismo {
+    color: var(--theme-text-primary);
+    font-weight: var(--theme-font-weight-medium);
+    text-decoration: none;
+    border-radius: var(--theme-radius-sm);
+    @include truncate;
+    @include focus-ring;
+
+    &:hover {
+      color: var(--theme-primary);
+      text-decoration: underline;
+    }
+
+    &--faltante {
+      color: var(--theme-text-tertiary);
+      font-weight: var(--theme-font-weight-normal);
+    }
+  }
+
+  &__vigencia {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: var(--theme-font-size-sm);
+    color: var(--theme-text-secondary);
+  }
+}
+
+.asigplant-mensaje {
+  @include inline-message;
+}

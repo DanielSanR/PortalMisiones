@@ -1,5 +1,5 @@
 /**
- * Contrato real de `/api/organism-procedure` (backend `origin/dev` @ `586b670`,
+ * Contrato real de `/api/organism-procedure` (backend `origin/dev` @ `c47c980`,
  * `OrganismProcedureRequestDTO` / `OrganismProcedureResponseDTO`). Ver PLAN_TRAMITES_API.md §1.3.
  *
  * Los UUID viajan como string. Las fechas son `LocalDateTime` SIN zona: el backend las serializa con
@@ -8,6 +8,8 @@
  */
 export interface OrganismProcedureResponseDTO {
   id: string;
+  /** Asignación de la plantilla al organismo de la que salió el trámite. Obligatoria (`NOT NULL`). */
+  assignmentId: string;
   procedureTemplateId: string;
   organismId: string;
   ownerOrganismId: string | null;
@@ -17,14 +19,21 @@ export interface OrganismProcedureResponseDTO {
 }
 
 /**
- * POST/PUT. El PUT es reemplazo total: hay que reenviar plantilla, organismo y titular aunque no cambien.
+ * PUT, solo con alcance global (si no, 403 `4029`). Es reemplazo total: hay que reenviar plantilla, organismo y titular
+ * aunque no cambien. El alta no va por acá: el organismo adopta una asignación.
+ * - Exige una asignación vigente de esa plantilla a ese organismo → si no, 404 `4073`. Va siempre el
+ *   `assignmentId` propio de la adopción: el backend usa ESA asignación y el trámite no cambia de una a otra. Sin él
+ *   toma la activa con el inicio más reciente y recién después mira si rige: con una futura cargada da 404, y con una
+ *   nueva vigente vincula el trámite a ella sin avisar (o da 500 si otro trámite habilitado ya la usa).
  * - `procedureTemplateId` tiene que ser una plantilla ACTIVA y `organismId`/`ownerOrganismId` organismos
- *   ACTIVOS; si no → 404 `4073`. Con alcance de organismo, ambos tienen que ser el propio (si no, `4073`).
+ *   ACTIVOS; si no → 404 `4073`.
  * - `effectiveTo` (opcional) estrictamente posterior a `effectiveFrom` → si no, 400 `4012`.
  * - Con `enabled=true`, no puede solaparse con otra adopción habilitada de la misma plantilla en el
  *   mismo organismo → 409 `4080`.
  */
 export interface OrganismProcedureRequestDTO {
+  /** El backend lo acepta ausente; el front lo manda siempre (ver arriba). */
+  assignmentId?: string;
   procedureTemplateId: string;
   organismId: string;
   ownerOrganismId: string | null;

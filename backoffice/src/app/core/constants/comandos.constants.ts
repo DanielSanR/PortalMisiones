@@ -1,5 +1,7 @@
 import { AccessRule } from '../models/access-rule.model';
-import { ADOPTAR_ACCESS, CREAR_ETIQUETA_ACCESS, ESCRIBIR_ROLES_PERMISOS_ACCESS, MODERAR_FEEDBACK_ACCESS } from './policy-overrides.constants';
+import {
+  ASIGNAR_PLANTILLA_ACCESS, CREAR_ETIQUETA_ACCESS, ESCRIBIR_ROLES_PERMISOS_ACCESS, MODERAR_FEEDBACK_ACCESS,
+} from './policy-overrides.constants';
 
 /**
  * Comando del buscador del shell: una acción a la que se llega escribiendo, sin
@@ -39,12 +41,11 @@ export const COMANDOS: Comando[] = [
     rule: { permissions: ['CREATE_PROCEDURE'] },
   },
   {
-    // El diálogo vive en "Trámites del organismo": `?adoptar=1` lo abre al entrar.
-    label: 'Adoptar trámite',
-    icon: 'file-arrow-down',
-    keywords: ['adoptar', 'adopcion', 'tramite', 'organismo', 'vigencia', 'nuevo', 'alta'],
-    route: '/dashboard/tramites/adopciones?adoptar=1',
-    rule: ADOPTAR_ACCESS,
+    label: 'Asignar plantilla a un organismo',
+    icon: 'handshake',
+    keywords: ['nueva', 'alta', 'asignacion', 'plantilla', 'organismo', 'adoptar'],
+    route: '/dashboard/tramites/asignaciones/nueva',
+    rule: ASIGNAR_PLANTILLA_ACCESS,
   },
   {
     // Bandeja de publicación: el listado abre la tab "En revisión" con `?tab=revision`. Las fichas no

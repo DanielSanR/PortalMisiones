@@ -6,9 +6,8 @@
  *   403 a cualquier request con header `Origin`: el proxy lo quita.
  * - Toda la cadena de trámites va en real (etiquetas, plantillas, adopciones, fichas por localidad y puntos de
  *   atención). Fichas y puntos quedan en real por decisión del dueño del producto (no volver a mock).
- * - Requiere backend >= `cd1c702`: el historial, el rechazo, el rol de los usuarios y `MODERATE_FEEDBACK` no existen
- *   antes. NO desplegar ni operar contra uno anterior: ahí deshabilitar un trámite no despublica sus fichas y, al
- *   rehabilitarlo, vuelven solas al portal.
+ * - Requiere backend >= `c47c980`: `/api/procedure-template-assignment` no existe antes. NO desplegar ni operar contra uno
+ *   anterior: falla la pantalla Asignaciones y nadie puede adoptar una plantilla.
  * - Revisar este archivo en cada deploy de staging (`GET /api-docs` lista los paths).
  */
 export const environment = {
@@ -39,7 +38,7 @@ export const environment = {
     // Usuarios: real (GET/POST /api/user y acciones de cuenta, BO-22). No se ofrecen la edición (sin endpoint)
     // ni el borrado definitivo (G-13); `GET /api/user` lista por alcance, con el rol pero sin organismo ni nombre (G-13).
     usuarios: 'local',
-    // etiquetas, plantillas, adopciones, fichas-locales y puntos-atencion: reales (heredan el default).
+    // etiquetas, plantillas, asignaciones, adopciones, fichas-locales y puntos-atencion: reales (heredan el default).
     // Sin backend en ningún entorno:
     // geocodificacion: Nominatim real (externo). La CSP de staging lo bloquea hasta sumar su origen a `connect-src`.
     dashboard: 'mock',

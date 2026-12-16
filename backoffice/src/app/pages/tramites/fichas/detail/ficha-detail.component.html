@@ -8,11 +8,12 @@
       <!-- Un solo botón primario: la acción de workflow principal. El resto, secundarios. -->
       @for (item of acciones$ | async; track item.accion) {
         @if (item.primaria) {
-          <button type="button" mat-flat-button color="primary" (click)="ejecutar(estado.valor, item.accion)">
+          <button type="button" mat-flat-button color="primary" [appUnavailable]="item.bloqueo"
+                  (click)="ejecutar(estado.valor, item.accion)">
             <i [class]="'ph ph-' + item.ui.icon" aria-hidden="true"></i> {{ item.ui.label }}
           </button>
         } @else {
-          <button type="button" mat-stroked-button [color]="item.ui.danger ? 'warn' : 'primary'"
+          <button type="button" mat-stroked-button [color]="item.ui.danger ? 'warn' : 'primary'" [appUnavailable]="item.bloqueo"
                   (click)="ejecutar(estado.valor, item.accion)">
             <i [class]="'ph ph-' + item.ui.icon" aria-hidden="true"></i> {{ item.ui.label }}
           </button>

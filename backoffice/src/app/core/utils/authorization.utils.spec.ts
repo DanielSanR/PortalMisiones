@@ -1,5 +1,5 @@
 import { UserRole } from '../enums/user-role.enum';
-import { ADOPTAR_ACCESS, CREAR_ETIQUETA_ACCESS, EDITAR_USUARIO_ACCESS, LEER_AUDITORIA_ACCESS, MODERAR_FEEDBACK_ACCESS } from '../constants/policy-overrides.constants';
+import { CREAR_ETIQUETA_ACCESS, EDITAR_USUARIO_ACCESS, LEER_AUDITORIA_ACCESS, MODERAR_FEEDBACK_ACCESS } from '../constants/policy-overrides.constants';
 import { COMANDOS } from '../constants/comandos.constants';
 import { NAV_ITEMS } from '../constants/role-mapping.constants';
 import { AuthUser } from '../models/auth.model';
@@ -64,22 +64,13 @@ describe('organismo en la sesión (G-2, backend 586b670)', () => {
     expect(authzContextDe({ ...base, scope: 'organismo', organismoId: 'org-1' }).organismoPropio).toBeTrue();
     expect(authzContextDe({ ...base, scope: 'global', organismoId: null }).organismoPropio).toBeFalse();
     expect(authzContextDe(base).organismoPropio).toBeFalse(); // backend anterior: sin scope ni organismo
-    expect(authzContextDe(null)).toEqual({ permissions: [], roles: [], organismoPropio: false });
+    expect(authzContextDe(null)).toEqual({ permissions: [], roles: [], organismoPropio: false, alcanceGlobal: false });
   });
 
   it('"Nueva etiqueta": AO/AGENT sin READ_ORGANISM pueden si traen su organismo en la sesión', () => {
     expect(evaluateAccess(ctx(AO, ['CREATE_TAG'], true), CREAR_ETIQUETA_ACCESS)).toBeTrue();
     expect(evaluateAccess(ctx([UserRole.AGENT], ['CREATE_TAG'], true), CREAR_ETIQUETA_ACCESS)).toBeTrue();
     expect(evaluateAccess(ctx(AO, ['READ_TAG'], true), CREAR_ETIQUETA_ACCESS)).toBeFalse();
-  });
-
-  it('"Adoptar trámite": hace falta READ_ORGANISM o el organismo de la sesión, además de CREATE_ADOPTION y READ_PROCEDURE', () => {
-    const permisos = ['CREATE_ADOPTION', 'READ_PROCEDURE'];
-    expect(evaluateAccess(ctx(AO, permisos, true), ADOPTAR_ACCESS)).toBeTrue();
-    expect(evaluateAccess(ctx(AO, permisos, false), ADOPTAR_ACCESS)).toBeFalse();
-    expect(evaluateAccess(ctx([UserRole.SUPERADMIN], [...permisos, 'READ_ORGANISM']), ADOPTAR_ACCESS)).toBeTrue();
-    // Sin READ_PROCEDURE no hay plantillas que elegir, tenga o no organismo.
-    expect(evaluateAccess(ctx(AO, ['CREATE_ADOPTION'], true), ADOPTAR_ACCESS)).toBeFalse();
   });
 
   it('alta de usuario: un AO con organismo en la sesión no necesita READ_ORGANISM; un rol global, sí', () => {
@@ -124,6 +115,40 @@ describe('MODERAR_FEEDBACK_ACCESS (rol SUPERADMIN o ADMIN_BACKOFFICE y MODERATE_
   it('el menú y el buscador de comandos usan esa misma regla', () => {
     expect(NAV_ITEMS.find((item) => item.route === '/dashboard/feedback')?.rule).toBe(MODERAR_FEEDBACK_ACCESS);
     expect(COMANDOS.find((comando) => comando.route === '/dashboard/feedback')?.rule).toBe(MODERAR_FEEDBACK_ACCESS);
+  });
+});
+
+describe('trámites del organismo: editar y deshabilitar exigen alcance global (backend c47c980)', () => {
+  const ESCRITURA = ['UPDATE_ADOPTION', 'DELETE_ADOPTION'];
+  const sesion = (scope: AuthUser['scope'], rol: UserRole, permissions = ESCRITURA): AuthzContext =>
+    authzContextDe({ permissions, roles: [rol], scope, organismoId: scope === 'organismo' ? 'org-1' : null } as AuthUser);
+
+  it('con el permiso y alcance global puede, también un rol que no es SUPERADMIN', () => {
+    for (const permiso of ESCRITURA) {
+      expect(canPerform(sesion('global', UserRole.SUPERADMIN), permiso)).withContext(permiso).toBeTrue();
+      expect(canPerform(sesion('global', UserRole.MANAGER), permiso)).withContext(permiso).toBeTrue();
+    }
+  });
+
+  it('con alcance de organismo no puede aunque el JWT traiga el permiso', () => {
+    for (const permiso of ESCRITURA) {
+      expect(canPerform(sesion('organismo', UserRole.ADMIN_ORGANIZATION), permiso)).withContext(permiso).toBeFalse();
+      expect(canPerform(sesion('organismo', UserRole.AGENT), permiso)).withContext(permiso).toBeFalse();
+    }
+  });
+
+  it('con el alcance desconocido no se ofrece, y el alcance solo no reemplaza al permiso', () => {
+    for (const permiso of ESCRITURA) {
+      expect(canPerform(sesion(null, UserRole.SUPERADMIN), permiso)).withContext(permiso).toBeFalse();
+      expect(canPerform({ roles: [], permissions: ESCRITURA }, permiso)).withContext(permiso).toBeFalse();
+      expect(canPerform(sesion('global', UserRole.SUPERADMIN, ['READ_ADOPTION']), permiso)).withContext(permiso).toBeFalse();
+    }
+  });
+
+  it('leer y adoptar no dependen del alcance', () => {
+    const ao = sesion('organismo', UserRole.ADMIN_ORGANIZATION, ['READ_ADOPTION', 'CREATE_ADOPTION']);
+    expect(canPerform(ao, 'READ_ADOPTION')).toBeTrue();
+    expect(canPerform(ao, 'CREATE_ADOPTION')).toBeTrue();
   });
 });
 

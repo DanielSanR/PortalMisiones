@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from playwright.sync_api import Page, expect
 
 from comun import (
-    ADMIN_ORGANISMO, ARGENTINA, ORGANISMO_SILICON, ORGANISMO_VICE, ROL_AGENT, SUPERADMIN, Api, Corrida, accion, adoptar, confirmar,
+    ADMIN_ORGANISMO, ARGENTINA, ORGANISMO_SILICON, ORGANISMO_VICE, ROL_AGENT, SUPERADMIN, Api, Corrida, accion, adoptar, buscar_en_lista, confirmar,
     contenido, crear_ficha, crear_plantilla, crear_usuario, cuerpo_ficha, dialogo, elegir_opcion, hora_local, ir,
     plano,
 )
@@ -46,11 +46,6 @@ def historial(p: Page) -> list[str]:
 
 def guardar_ficha(p: Page) -> None:
     p.locator("app-form-actions button[type=submit]").click()
-
-
-def buscar_en_lista(p: Page, texto: str) -> None:
-    """La lista pagina en el cliente: sin buscar, la ficha puede no estar en la primera página."""
-    p.locator(".list-search__input").fill(texto)
 
 
 def crear_punto(api: Api, ficha_id: str) -> tuple[int, dict]:

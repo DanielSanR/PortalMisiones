@@ -14,6 +14,8 @@ export interface AuthzContext {
    * las reglas con `organismoPropio`. Ausente = `false` (backend anterior: todo como antes).
    */
   organismoPropio?: boolean;
+  /** La sesión es de alcance global (`scope: "global"`). Ausente o desconocido = `false`. */
+  alcanceGlobal?: boolean;
 }
 
 /** Contexto de autorización de una sesión. Única forma de armarlo: nav, guards, directiva y `can*` coinciden. */
@@ -22,6 +24,7 @@ export function authzContextDe(user: AuthUser | null | undefined): AuthzContext 
     permissions: user?.permissions ?? [],
     roles: user?.roles ?? [],
     organismoPropio: organismoDeSesion(user) !== null,
+    alcanceGlobal: user?.scope === 'global',
   };
 }
 
@@ -53,8 +56,9 @@ export function evaluateAccess(ctx: AuthzContext, rule: AccessRule | undefined):
         : perms.some((p) => canPerform(ctx, p));
   const roleOk = !rule.requireRoles?.length || rule.requireRoles.some((r) => ctx.roles.includes(r));
   const organismoOk = !rule.organismoPropio || ctx.organismoPropio === true;
+  const alcanceOk = !rule.alcanceGlobal || ctx.alcanceGlobal === true;
   const alternativasOk = !rule.anyOf?.length || rule.anyOf.some((alt) => evaluateAccess(ctx, alt));
-  return permOk && roleOk && organismoOk && alternativasOk;
+  return permOk && roleOk && organismoOk && alcanceOk && alternativasOk;
 }
 
 /**

@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, inject } from '@angular/core';
 import { AsyncPipe, DatePipe } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { combineLatest, filter, map, startWith } from 'rxjs';
+import { combineLatest, map, startWith } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -12,17 +12,11 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { SharedTableComponent, TableCellDirective, TableColumn } from '@shared/components/table';
 import { RowAction, RowActionsComponent } from '@shared/components/row-actions';
 import { ListSearchComponent } from '@shared/components/list-search';
-import { AtajoDirective } from '@shared/directives/atajo.directive';
 import { ActiveFiltersComponent, FiltroActivo } from '@shared/components/active-filters';
-import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
-import { PageActionsDirective } from '@shared/directives/page-actions.directive';
-import { ADOPTAR_ACCESS } from '@core/constants/policy-overrides.constants';
 import { ListaCliente, compararTexto, textosDeVacio } from '@shared/utils/lista-cliente';
-import { avisarError, avisarExito } from '@shared/utils/avisos';
 import { confirmarBaja } from '@shared/utils/confirmar-baja';
 import { AdopcionOpcion, AdopcionVM, AdopcionesFacade, EstadoVigencia } from '@features/adopciones';
-import { abrirFormDialog } from '@shared/utils/abrir-form-dialog';
-import { dialogoDeAdoptar } from '../adoptar-dialogo';
+import { RUTA_LISTA_ASIGNACIONES } from '@pages/tramites/asignaciones/asignaciones.rutas';
 import { VigenciaBadgeComponent } from '../components/vigencia-badge/vigencia-badge.component';
 import { RUTA_DETALLE_ADOPCION } from '../adopciones.rutas';
 import { confirmDeshabilitar } from '../adopcion-textos';
@@ -46,8 +40,8 @@ interface FiltrosDeAdopciones {
 }
 
 /**
- * "Trámites del organismo": adopciones habilitadas del alcance del usuario (SA/AB: todas; AO: las de
- * su organismo). El backend devuelve la lista completa sin paginar ni filtrar: búsqueda, filtros,
+ * "Trámites del organismo": adopciones habilitadas del alcance del usuario (SA/AB: todas; AO y AGENT: las
+ * de su organismo, sin deshabilitar). El backend devuelve la lista completa sin paginar ni filtrar: búsqueda, filtros,
  * orden y paginado son client-side sobre `adopciones$`. Las deshabilitadas no se muestran (P-4).
  */
 @Component({
@@ -68,9 +62,6 @@ interface FiltrosDeAdopciones {
     RowActionsComponent,
     ListSearchComponent,
     ActiveFiltersComponent,
-    HasPermissionDirective,
-    PageActionsDirective,
-    AtajoDirective,
     VigenciaBadgeComponent,
   ],
   templateUrl: './adopciones-list.component.html',
@@ -79,7 +70,6 @@ interface FiltrosDeAdopciones {
 export class AdopcionesListComponent implements OnInit {
   private readonly facade = inject(AdopcionesFacade);
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
@@ -88,7 +78,6 @@ export class AdopcionesListComponent implements OnInit {
   readonly adopciones$ = this.facade.adopciones$;
   readonly rutaDetalle = RUTA_DETALLE_ADOPCION;
   readonly noDisponible = NO_DISPONIBLE;
-  readonly adoptarAccess = ADOPTAR_ACCESS;
   readonly estados = ESTADOS;
 
   /** '' = todos. */
@@ -125,8 +114,9 @@ export class AdopcionesListComponent implements OnInit {
     extras: textosDeVacio(
       {
         emptyTitle: 'Todavía no hay trámites del organismo',
-        emptyMessage: 'Un trámite del organismo es una plantilla provincial que un organismo ofrece durante un período.',
-        emptyActionLabel: 'Adoptar trámite',
+        emptyMessage: 'Un trámite del organismo es una plantilla provincial que un organismo ofrece durante un período. '
+          + 'Aparece acá cuando el organismo adopta, en Asignaciones, una plantilla que le asignaron.',
+        emptyActionLabel: 'Ver asignaciones',
       },
       {
         emptyTitle: 'Sin resultados',
@@ -146,16 +136,6 @@ export class AdopcionesListComponent implements OnInit {
 
   ngOnInit(): void {
     this.lista.cargar();
-    // El buscador de comandos ("Adoptar trámite") llega con `?adoptar=1`: abre el diálogo y limpia
-    // la URL, para que volver atrás o recargar no lo reabra. Se escucha el stream (no el snapshot):
-    // si el listado ya está montado, el router reutiliza el componente y solo cambia la query.
-    this.route.queryParamMap
-      .pipe(filter((params) => params.has('adoptar')), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        this.router.navigate([], { relativeTo: this.route, queryParams: { adoptar: null }, queryParamsHandling: 'merge', replaceUrl: true });
-        if (this.facade.puedeAdoptar()) this.onAdoptar();
-      });
-
     // Un organismo elegido que ya no está en la lista (se deshabilitó su última adopción) deja de filtrar.
     this.organismos$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -168,40 +148,9 @@ export class AdopcionesListComponent implements OnInit {
       });
   }
 
-  /** El CTA del estado vacío adopta o limpia según por qué está vacío. */
-  onEmptyAction(hayFiltros: boolean): void {
-    if (hayFiltros) {
-      this.lista.limpiar();
-      return;
-    }
-    this.onAdoptar();
-  }
-
-  /** El formulario se está abriendo (su código se baja en diferido): un segundo clic no abre otro. */
-  private abriendo = false;
-
-  async onAdoptar(): Promise<void> {
-    // Con un diálogo ya abierto no se abre otro encima (doble clic): cada uno podría adoptar el trámite.
-    if (this.abriendo || this.dialog.openDialogs.length) return;
-    this.abriendo = true;
-    try {
-      const ref = await abrirFormDialog(this.dialog, dialogoDeAdoptar(this.facade));
-      ref.afterClosed()
-        .pipe(filter((creada): creada is AdopcionVM => !!creada), takeUntilDestroyed(this.destroyRef))
-        .subscribe((creada) => {
-          const texto = creada.estadoVigencia === 'programada'
-            ? 'Trámite adoptado. Va a estar vigente desde la fecha de inicio'
-            : 'Trámite adoptado';
-          avisarExito(this.snackBar, texto, { accion: 'Ver', duracion: 5000 })
-            .onAction()
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe(() => this.router.navigate([RUTA_DETALLE_ADOPCION, creada.id]));
-        });
-    } catch {
-      avisarError(this.snackBar, 'No pudimos abrir el formulario. Intentá de nuevo.');
-    } finally {
-      this.abriendo = false;
-    }
+  /** El CTA del vacío limpia los filtros o lleva adonde se adopta. */
+  onEmptyAction(): void {
+    this.lista.accionDeVacio(() => void this.router.navigate([RUTA_LISTA_ASIGNACIONES]));
   }
 
   accionVer(adopcion: AdopcionVM): RowAction {
@@ -209,7 +158,7 @@ export class AdopcionesListComponent implements OnInit {
       label: 'Ver detalle',
       icon: 'eye',
       permission: 'READ_ADOPTION',
-      ariaLabel: `Ver el trámite ${adopcion.plantillaTitulo ?? ''} del organismo`,
+      ariaLabel: `Ver el trámite del organismo ${adopcion.plantillaTitulo ?? 'sin nombre disponible'}`,
       run: () => this.router.navigate([RUTA_DETALLE_ADOPCION, adopcion.id]),
     };
   }
@@ -221,7 +170,7 @@ export class AdopcionesListComponent implements OnInit {
         icon: 'prohibit',
         permission: 'DELETE_ADOPTION',
         danger: true,
-        ariaLabel: `Deshabilitar el trámite ${adopcion.plantillaTitulo ?? ''} del organismo`,
+        ariaLabel: `Deshabilitar el trámite del organismo ${adopcion.plantillaTitulo ?? 'sin nombre disponible'}`,
         run: () => this.onDeshabilitar(adopcion),
       },
     ];

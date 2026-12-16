@@ -13,7 +13,9 @@ import { PageActionsDirective } from '@shared/directives/page-actions.directive'
 import { PlantillaRef, PlantillaVM, PlantillasFacade } from '@features/plantillas';
 import { RUTA_EDITAR_PLANTILLA, RUTA_LISTA_PLANTILLAS } from '../plantillas.rutas';
 import { RUTA_LISTA_ADOPCIONES } from '@pages/tramites/adopciones/adopciones.rutas';
-import { TEXTOS_PLANTILLA_INEXISTENTE, esPlantillaInexistente } from '../plantilla-save-error';
+import { esPlantillaInexistente, textosDePlantillaInexistente } from '../plantilla-save-error';
+import { RUTA_LISTA_ASIGNACIONES, soloDeLaPlantilla } from '@pages/tramites/asignaciones/asignaciones.rutas';
+import { AsignacionesDePlantillaComponent } from '@pages/tramites/asignaciones/components/de-plantilla/asignaciones-de-plantilla.component';
 import { AdopcionesDePlantillaComponent } from '@pages/tramites/adopciones/components/de-plantilla/adopciones-de-plantilla.component';
 import { MembreteComponent, MembreteDato } from '@shared/components/membrete/membrete.component';
 import { membreteDePlantilla } from '../plantilla-textos';
@@ -41,8 +43,8 @@ type EstadoDetalle = Carga<DetalleDePlantilla>;
 
 /**
  * Detalle de una plantilla provincial (activa o no: `GET /{id}` devuelve también las inactivas).
- * La sección "Organismos que la adoptaron" (solo con `READ_ADOPTION`) es un componente hijo del
- * feature adopciones con su propio facade: este componente sigue inyectando solo `PlantillasFacade`.
+ * Las secciones "Organismos asignados" y "Organismos que la adoptaron" (solo con `READ_ADOPTION`) son componentes hijos con su
+ * propio facade: este componente sigue inyectando solo `PlantillasFacade`.
  */
 @Component({
   selector: 'app-plantilla-detail',
@@ -50,7 +52,7 @@ type EstadoDetalle = Carga<DetalleDePlantilla>;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AsyncPipe, RouterLink, MatButtonModule, MatSnackBarModule, HasPermissionDirective, PageActionsDirective, AdopcionesDePlantillaComponent,
-    MembreteComponent, EstadoCargaComponent,
+    AsignacionesDePlantillaComponent, MembreteComponent, EstadoCargaComponent,
   ],
   templateUrl: './plantilla-detail.component.html',
   styleUrl: './plantilla-detail.component.scss',
@@ -65,7 +67,9 @@ export class PlantillaDetailComponent {
 
   readonly noDisponible = NO_DISPONIBLE;
   readonly rutaAdopciones = RUTA_LISTA_ADOPCIONES;
-  readonly textosInexistente = TEXTOS_PLANTILLA_INEXISTENTE;
+  readonly rutaAsignaciones = RUTA_LISTA_ASIGNACIONES;
+  readonly soloDeLaPlantilla = soloDeLaPlantilla;
+  readonly textosInexistente$ = this.facade.soloAsignadas$.pipe(map(textosDePlantillaInexistente));
   /** Id de la plantilla mostrada (lo actualiza `estado$` al cambiar el `:id`). */
   private id = '';
   private readonly recargar$ = new BehaviorSubject<void>(undefined);

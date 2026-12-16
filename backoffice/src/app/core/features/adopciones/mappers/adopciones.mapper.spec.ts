@@ -1,9 +1,11 @@
 import { OrganismProcedureResponseDTO } from '../models/adopcion.dto';
 import { AdopcionFormValue } from '../models/adopcion.vm';
-import { parseLocalDateTime, toAdopcion, toLocalDateTime, toOrganismProcedureRequest } from './adopciones.mapper';
+import { parseLocalDateTime, toLocalDateTime } from '@core/utils/local-date-time.utils';
+import { toAdopcion, toOrganismProcedureRequest } from './adopciones.mapper';
 
 const DTO: OrganismProcedureResponseDTO = {
   id: 'op-1',
+  assignmentId: 'asig-1',
   procedureTemplateId: 'pt-1',
   organismId: 'org-1',
   ownerOrganismId: null,
@@ -13,6 +15,7 @@ const DTO: OrganismProcedureResponseDTO = {
 };
 
 const FORM: AdopcionFormValue = {
+  asignacionId: 'asig-2',
   plantillaId: 'pt-2',
   organismoId: 'org-2',
   organismoTitularId: '',
@@ -52,6 +55,7 @@ describe('adopciones.mapper', () => {
     it('mapea ids, habilitada y fechas', () => {
       const a = toAdopcion(DTO);
       expect(a.id).toBe('op-1');
+      expect(a.asignacionId).toBe('asig-1');
       expect(a.plantillaId).toBe('pt-1');
       expect(a.organismoId).toBe('org-1');
       expect(a.organismoTitularId).toBeNull();
@@ -77,6 +81,7 @@ describe('adopciones.mapper', () => {
 
     it('manda enabled y ownerOrganismId siempre (PUT total), el titular vacío como null', () => {
       const req = toOrganismProcedureRequest(FORM);
+      expect(req.assignmentId).toBe('asig-2');
       expect(req.procedureTemplateId).toBe('pt-2');
       expect(req.organismId).toBe('org-2');
       expect(req.enabled).toBeTrue();

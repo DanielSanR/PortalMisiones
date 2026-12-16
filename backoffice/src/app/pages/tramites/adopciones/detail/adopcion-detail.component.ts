@@ -8,17 +8,18 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { confirmarBaja } from '@shared/utils/confirmar-baja';
 import { Carga, cargaLista, conCarga } from '@shared/utils/carga';
+import { cambiosDeVigencia, camposDeVigencia, vigenciaInicial } from '@shared/utils/vigencia-campos';
 import { formularioDePagina } from '@shared/utils/formulario-de-pagina';
 import { EstadoCargaComponent } from '@shared/components/estado-carga/estado-carga.component';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import { PageActionsDirective } from '@shared/directives/page-actions.directive';
 import { PuedeTenerCambiosSinGuardar } from '@shared/guards/unsaved-changes.guard';
-import { inicioDelDia } from '@core/utils/fecha.utils';
-import { AdopcionFormValue, AdopcionVM, AdopcionesFacade } from '@features/adopciones';
+import { AdopcionVM, AdopcionesFacade } from '@features/adopciones';
 import { FieldConfig } from '@core/models/field.interface';
 import { DynamicFormComponent } from '@shared/components/dynamic-form/dynamic-form.component';
 import { UnavailableDirective } from '@shared/directives/unavailable.directive';
 import { RUTA_DETALLE_PLANTILLA } from '@pages/tramites/plantillas/plantillas.rutas';
+import { AsignacionDeAdopcionComponent } from '@pages/tramites/asignaciones/components/de-adopcion/asignacion-de-adopcion.component';
 import { RUTA_LISTA_ADOPCIONES } from '../adopciones.rutas';
 import {
   CONFLICTOS_ADOPCION, FALLBACK_ADOPCION, TEXTOS_ADOPCION_INEXISTENTE, esAdopcionInexistente,
@@ -27,7 +28,6 @@ import { AVISO_REHABILITAR, confirmDeshabilitar } from '../adopcion-textos';
 import { MembreteComponent } from '@shared/components/membrete/membrete.component';
 import { VigenciaBadgeComponent } from '../components/vigencia-badge/vigencia-badge.component';
 import { FichasDeAdopcionComponent } from '@pages/tramites/fichas/components/de-adopcion/fichas-de-adopcion.component';
-import { camposDeVigencia, rangoDeVigencia } from '../adoptar-dialogo';
 import { NO_DISPONIBLE } from '@core/constants/textos.constants';
 
 type EstadoDetalle = Carga<AdopcionVM>;
@@ -45,8 +45,9 @@ const CAMPOS_DESHABILITADO: FieldConfig[] = [
 
 /**
  * Detalle de un trámite del organismo (adopción, habilitada o no: `GET /{id}` devuelve las dos).
- * Datos + edición de la vigencia (`UPDATE_ADOPTION`, PUT total que reenvía plantilla, organismo y titular
- * tal cual) + "Deshabilitar" (`DELETE_ADOPTION`) + "Fichas por localidad"
+ * Con alcance de organismo es de solo lectura: las dos escrituras exigen alcance global además del permiso
+ * (`PERMISSION_PREREQUISITES`, que aplica `*appHasPermission`).
+ * Datos + edición de la vigencia (`UPDATE_ADOPTION`: manda solo lo tocado; el resto lo relee el facade) + "Deshabilitar" (`DELETE_ADOPTION`) + "Fichas por localidad"
  * (`app-fichas-de-adopcion`, hijo con su propio facade, con `READ_VARIANT`).
  * Deshabilitar es SIEMPRE el `DELETE`: el PUT con `enabled=false` no despublica las fichas. Por eso "Habilitado"
  * solo está en el formulario de un trámite deshabilitado, para volver a habilitarlo.
@@ -58,6 +59,7 @@ const CAMPOS_DESHABILITADO: FieldConfig[] = [
   imports: [
     AsyncPipe, DatePipe, RouterLink, MatButtonModule, MatSnackBarModule,
     EstadoCargaComponent, MembreteComponent, DynamicFormComponent, HasPermissionDirective, PageActionsDirective, UnavailableDirective, VigenciaBadgeComponent, FichasDeAdopcionComponent,
+    AsignacionDeAdopcionComponent,
   ],
   templateUrl: './adopcion-detail.component.html',
   styleUrl: './adopcion-detail.component.scss',
@@ -91,7 +93,7 @@ export class AdopcionDetailComponent implements OnInit, PuedeTenerCambiosSinGuar
    */
   readonly marco = formularioDePagina<never>();
 
-  /** Adopción mostrada (la última que resolvió `estado$`): la base del PUT total. */
+  /** Adopción mostrada (la última que resolvió `estado$`). */
   private actual: AdopcionVM | null = null;
   /** Fichas publicadas, si "Fichas por localidad" ya las leyó (`null` = no se sabe): las nombra la confirmación. */
   publicadas: number | null = null;
@@ -148,28 +150,17 @@ export class AdopcionDetailComponent implements OnInit, PuedeTenerCambiosSinGuar
     const form = this.dynamicForm?.form;
     if (this.marco.guardando || !this.actual || !form) return;
     const actual = this.actual;
-    // PUT total: plantilla, organismo y titular viajan tal cual; cambian la vigencia y, al rehabilitar, `habilitada`.
-    // Una fecha sin tocar reenvía su hora original (`rangoDeVigencia`).
-    const cambios: AdopcionFormValue = {
-      plantillaId: actual.plantillaId,
-      organismoId: actual.organismoId,
-      organismoTitularId: actual.organismoTitularId,
-      habilitada: actual.habilitada || valor['habilitada'] === true,
-      ...rangoDeVigencia(valor, actual, {
-        desde: !!form.get('vigenteDesde')?.pristine,
-        hasta: !!form.get('vigenteHasta')?.pristine,
-      }),
-    };
+    const rehabilita = valor['habilitada'] === true;
 
     await this.marco.guardar({
-      peticion$: this.facade.update(actual.id, cambios),
+      peticion$: this.facade.update(actual.id, { ...cambiosDeVigencia(valor, form), ...(rehabilita ? { habilitada: true } : {}) }),
       form,
       motor: this.dynamicForm,
       conflictos: CONFLICTOS_ADOPCION,
       fallback: FALLBACK_ADOPCION,
-      aviso: (guardada) => guardada.habilitada === actual.habilitada
-        ? 'Cambios guardados'
-        : 'Trámite del organismo habilitado',
+      aviso: (guardada) => rehabilita && guardada.habilitada
+        ? 'Trámite del organismo habilitado'
+        : 'Cambios guardados',
       esAlta: false,
       // El guardado no navega: muestra lo guardado (y recarga el form con eso) sin volver a pedirlo.
       alQuedarse: (guardada) => this.fuente$.next(guardada),
@@ -204,8 +195,7 @@ export class AdopcionDetailComponent implements OnInit, PuedeTenerCambiosSinGuar
     this.marco.limpiarErrorDeGuardado();
     this.campos = adopcion.habilitada ? CAMPOS_HABILITADO : CAMPOS_DESHABILITADO;
     this.inicial = {
-      vigenteDesde: inicioDelDia(adopcion.vigenteDesde),
-      vigenteHasta: adopcion.vigenteHasta ? inicioDelDia(adopcion.vigenteHasta) : null,
+      ...vigenciaInicial(adopcion),
       ...(adopcion.habilitada ? {} : { habilitada: false }),
     };
     this.cdr.markForCheck();

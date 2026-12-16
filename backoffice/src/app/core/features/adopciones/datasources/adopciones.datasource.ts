@@ -12,12 +12,15 @@ export abstract class AdopcionesDataSource {
   abstract list(): Observable<Adopcion[]>;
   /** También devuelve las deshabilitadas. Fuera del alcance → 404 `4073`. */
   abstract getById(id: string): Observable<Adopcion>;
-  abstract create(form: AdopcionFormValue): Observable<Adopcion>;
-  /** Reemplazo total. Con `habilitada: false` NO despublica las fichas: para deshabilitar se usa `deshabilitar`. */
+  /**
+   * Reemplazo total. Solo con alcance global (si no, 403 `4029`) y con una asignación vigente de esa plantilla a ese
+   * organismo (si no, 404 `4073`). Con `habilitada: false` NO despublica las fichas: para deshabilitar se usa
+   * `deshabilitar`.
+   */
   abstract update(id: string, form: AdopcionFormValue): Observable<Adopcion>;
   /**
    * Borrado lógico: pone `enabled=false` y despublica sus fichas publicadas, que no se pueden volver a publicar. Si una
-   * publicada está inactiva falla entero con 409 `4077` (no cambia nada).
+   * publicada está inactiva falla entero con 409 `4077` (no cambia nada). Solo con alcance global (403 `4029`).
    */
   abstract deshabilitar(id: string): Observable<void>;
 }

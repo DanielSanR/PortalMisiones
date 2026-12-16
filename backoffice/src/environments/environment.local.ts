@@ -4,9 +4,8 @@
  * - `apiBaseUrl: ''` → same-origin; `proxy.local.cjs` reenvía `/api` a http://localhost:8080 (así el e2e
  *   puede usar la API vía :4200 igual que contra staging).
  * - Todo lo que expone `dev` va en real, incluidas fichas y puntos de atención. REQUIERE el backend local en
- *   `dev` >= `cd1c702`: el historial, el rechazo, la cascada al deshabilitar un trámite, el rol de los usuarios y
- *   `MODERATE_FEEDBACK` no existen antes.
- * - Requiere la base local con todas las migraciones de ese commit (hasta `V2.35`): los permisos salen de ahí, y con
+ *   `dev` >= `c47c980`: la asignación de plantillas a organismos, sin la que no se puede adoptar, no existe antes.
+ * - Requiere la base local con todas las migraciones de ese commit (hasta `V2.36`): los permisos salen de ahí, y con
  *   una base anterior varias secciones responden 403 o quedan ocultas.
  */
 export const environment = {

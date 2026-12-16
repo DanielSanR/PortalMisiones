@@ -8,8 +8,8 @@ description: Crea o reescribe un formulario de envío del backoffice (Angular 17
 Norma: `.claude/rules/formularios-dynamic-form.md` y `textos-y-errores.md`. Moldes verificados:
 `pages/etiquetas/etiqueta-dialogo.ts` (diálogo), `pages/organismos/detail/organismo-detail.component.{ts,html}` (página de una
 columna) y `pages/roles/form/` (página de dos paneles: `rol-campos.ts` + `role-form.component.{ts,html}`).
-Por capacidad: `pages/categorias/categoria-dialogo.ts` (slug derivado, franja `vista`, árbol), `pages/tramites/adopciones/adoptar-dialogo.ts`
-(fechas con regla cruzada), `pages/tramites/fichas/components/puntos-atencion-panel/punto-dialogo.ts` (enlace `vista`, aviso de
+Por capacidad: `pages/categorias/categoria-dialogo.ts` (slug derivado, franja `vista`, árbol), `pages/tramites/asignaciones/asignacion-dialogo.ts`
+(fechas con regla cruzada, de `shared/utils/vigencia-campos.ts`), `pages/tramites/fichas/components/puntos-atencion-panel/punto-dialogo.ts` (enlace `vista`, aviso de
 interruptor) y `pages/tramites/plantillas/form/plantilla-campos.ts` (`select-multiple`, panel de grupos, slug derivado, regla cruzada).
 Excepciones cerradas (no usan el motor): filtros de listas, `auth/`, `pages/tramites/fichas/form/ficha-form`. Un `new FormGroup(` o
 `fb.group(` en `pages/` fuera de `FORMULARIOS_A_MANO` (`.eslintrc.cjs`) es error de lint.

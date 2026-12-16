@@ -1508,7 +1508,7 @@ mat-select,
 // ===== formulario en diálogo =====
 // Marco único de todo formulario que va en diálogo: cabecera con título, subtítulo opcional y X, cuerpo
 // con scroll (`mat-dialog-content`) y pie fijo con las acciones. Lo usan `FormDialogComponent` (campos de
-// `app-dynamic-form`) y los diálogos con formulario propio (Categoría, Punto de atención, Adoptar trámite).
+// `app-dynamic-form`) y los diálogos con formulario propio (Categoría, Punto de atención).
 // `.form-dialog` (otro bloque, con ícono) queda para confirmaciones y avisos sin campos: no es lo mismo que
 // `.dialogo-formulario`, que es el marco de TODO formulario en diálogo.
 //

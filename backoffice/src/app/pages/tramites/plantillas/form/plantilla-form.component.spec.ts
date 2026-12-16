@@ -229,8 +229,8 @@ describe('PlantillaFormComponent', () => {
 
   // ───────────────────────────── Montaje ─────────────────────────────
 
-  async function crear(id: string | null, datos$?: Observable<PlantillaFormData>): Promise<void> {
-    facade = jasmine.createSpyObj<PlantillasFacade>('PlantillasFacade', ['getFormData', 'create', 'update']);
+  async function crear(id: string | null, datos$?: Observable<PlantillaFormData>, soloAsignadas = false): Promise<void> {
+    facade = jasmine.createSpyObj<PlantillasFacade>('PlantillasFacade', ['getFormData', 'create', 'update'], { soloAsignadas$: of(soloAsignadas) });
     facade.getFormData.and.returnValue(datos$ ?? of({ plantilla: id ? PLANTILLA : null, catalogos: CATALOGOS }));
     facade.create.and.returnValue(of(GUARDADA));
     facade.update.and.returnValue(of(GUARDADA));
@@ -444,7 +444,7 @@ describe('PlantillaFormComponent', () => {
 
     it('explica qué pasa después de crearla (solo en el alta)', () => {
       expect(pantalla()).toContain('Después de crearla');
-      expect(pantalla()).toContain('Los organismos la adoptan');
+      expect(pantalla()).toContain('Se asigna a los organismos');
       expect(pantalla()).toContain('Cada adopción suma fichas por localidad');
       expect(pantalla()).toContain('Se ve en el portal al publicar una ficha');
       expect(pantalla()).toContain('Completá los datos para crear la plantilla');
@@ -812,6 +812,11 @@ describe('PlantillaFormComponent', () => {
       expect(errorDe('slug')).toBe('');
       expect(campo('slug').getAttribute('aria-invalid')).toBe('false');
       expect(banners()).toEqual([]);
+    });
+
+    it('con alcance de organismo, "no existe" admite que no esté asignada', async () => {
+      await crear('p-1', throwError(() => ({ status: 404 })), true);
+      expect(limpio(estadoCarga())).toContain('no esté asignada a tu organismo');
     });
 
     it('algo de lo elegido ya no existe (4073): va al banner con texto propio, sin marcar campos', async () => {

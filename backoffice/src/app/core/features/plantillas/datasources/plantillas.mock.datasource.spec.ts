@@ -1,4 +1,6 @@
 import { firstValueFrom } from 'rxjs';
+import { AuthUser } from '@core/models/auth.model';
+import { AuthTokenService } from '@core/services/auth-token.service';
 import { ProcedureTemplateRequestDTO } from '../models/plantilla.dto';
 import { PlantillaFormValue } from '../models/plantilla.vm';
 import { PlantillasMockDataSource } from './plantillas.mock.datasource';
@@ -16,6 +18,11 @@ const request = (extra: Partial<ProcedureTemplateRequestDTO> = {}): ProcedureTem
   ...extra,
 });
 
+const dsCon = (scope: AuthUser['scope'], organismoId: string | null = null): PlantillasMockDataSource =>
+  new PlantillasMockDataSource({
+    getCurrentUser: () => ({ scope, organismoId }) as AuthUser, getUserOrganismoId: () => organismoId,
+  } as AuthTokenService);
+
 type Rechazo = { status?: number; error?: { code?: number } } | null;
 const rechazo = (pedido: Promise<unknown>): Promise<Rechazo> => pedido.then(() => null, (e: unknown) => e as Rechazo);
 
@@ -24,7 +31,7 @@ describe('PlantillasMockDataSource', () => {
   let ds: PlantillasMockDataSource;
 
   beforeEach(() => {
-    ds = new PlantillasMockDataSource();
+    ds = dsCon('global');
   });
 
   it('devuelve el slug canónico, no el enviado (lo que la pantalla muestra tras guardar)', async () => {
@@ -99,6 +106,18 @@ describe('PlantillasMockDataSource', () => {
       expect(err?.status).toBe(404);
       expect(err?.error?.code).toBe(4073);
     });
+  });
+
+  it('con alcance de organismo solo lee las que tiene asignadas y vigentes; el resto, 404 con código 4073', async () => {
+    const ids = async (fuente: PlantillasMockDataSource): Promise<string[]> => (await firstValueFrom(fuente.list())).map((p) => p.id);
+    expect(await ids(ds)).toEqual(['pt-1', 'pt-2', 'pt-3']);
+    expect(await ids(dsCon('organismo', 'org-2'))).toEqual(['pt-1']);
+
+    // `org-3` tiene una asignación vencida y otra revocada.
+    const sinVigentes = dsCon('organismo', 'org-3');
+    expect(await ids(sinVigentes)).toEqual([]);
+    const err = await rechazo(firstValueFrom(sinVigentes.getById('pt-1')));
+    expect([err?.status, err?.error?.code]).toEqual([404, 4073]);
   });
 
   it('editar una plantilla conservando su propio slug no choca consigo misma', async () => {

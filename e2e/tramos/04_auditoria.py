@@ -13,13 +13,14 @@ from urllib.parse import parse_qs, urlencode, urlparse
 from playwright.sync_api import Locator, Page, expect
 
 from comun import (
-    ADMIN_BACKOFFICE, ADMIN_ORGANISMO, ARGENTINA, ORGANISMO_SILICON, ROL_AGENT, SUPERADMIN, Api, Corrida, adoptar, confirmar,
-    contenido, crear_ficha, crear_plantilla, crear_usuario, dialogo, elegir_opcion, hora_local, ir, plano,
+    ADMIN_BACKOFFICE, ADMIN_ORGANISMO, ARGENTINA, ORGANISMO_SILICON, ROL_AGENT, SUPERADMIN, Api, Corrida, adoptar, asignar,
+    confirmar, contenido, crear_ficha, crear_plantilla, crear_usuario, dialogo, elegir_opcion, hora_local, ir, plano,
 )
 
 FICHAS = "/api/organism-procedure-location"
 TIPOS = {
-    "PROCEDURE_TEMPLATE": "Plantilla provincial", "ORGANISM_PROCEDURE_LOCATION": "Ficha por localidad", "USER": "Usuario",
+    "PROCEDURE_TEMPLATE": "Plantilla provincial", "PROCEDURE_TEMPLATE_ASSIGNMENT": "Asignación de plantilla",
+    "ORGANISM_PROCEDURE_LOCATION": "Ficha por localidad", "USER": "Usuario",
     "USER_ROLE_ASSIGNMENT": "Asignación de rol", "ROLE": "Rol", "PERMISSION": "Permiso",
 }
 ACCIONES = {
@@ -195,6 +196,34 @@ def casos(c: Corrida, sa: Api) -> None:
             chip = p.locator("app-active-filters button").first
             consulta(p, lambda: chip.click())
             foco_en(p, f"#auditlist-{campo}")
+
+    with c.caso("AUD-14", "Asignar y revocar una plantilla: el detalle trae los datos rotulados, con las fechas legibles"):
+        def solo_asignaciones(primera: str) -> None:
+            """La respuesta llegó, pero la tabla se redibuja después: se espera lo filtrado antes de abrir una fila."""
+            total = auditoria(sa, entityType="PROCEDURE_TEMPLATE_ASSIGNMENT")["totalElements"]
+            expect(p.locator(".list-toolbar__count")).to_have_text(re.compile(rf"^\s*{total} registros?\s*$"))
+            expect(filas(p).first).to_contain_text("Asignación de plantilla")
+            expect(filas(p).first).to_contain_text(primera)
+
+        asignacion = asignar(plantillas[1]["id"], ORGANISMO_SILICON)
+        consulta(p, lambda: elegir_opcion(p, "auditlist-tipo", "Asignación de plantilla"))
+        solo_asignaciones("Creación")
+        d = abrir_detalle(p, filas(p).first)
+        for dato in (f"Plantilla provincial (ID) {plantillas[1]['id']}", "Estado de la asignación Pendiente", "Vigente desde 01/01/2026 00:00"):
+            assert dato in panel(d, "despues"), panel(d, "despues")
+        p.keyboard.press("Escape")
+        expect(p.locator("mat-dialog-container")).to_have_count(0)
+        sa.ok("DELETE", f"/api/procedure-template-assignment/{asignacion['id']}")
+        chip = p.locator("app-active-filters button").first
+        consulta(p, lambda: chip.click())
+        consulta(p, lambda: elegir_opcion(p, "auditlist-tipo", "Asignación de plantilla"))
+        solo_asignaciones("Baja")
+        d = abrir_detalle(p, filas(p).first)
+        assert "Estado de la asignación Pendiente" in panel(d, "antes"), panel(d, "antes")
+        assert "Estado de la asignación Revocada" in panel(d, "despues"), panel(d, "despues")
+        p.keyboard.press("Escape")
+        expect(p.locator("mat-dialog-container")).to_have_count(0)
+        consulta(p, lambda: chip.click())
 
     with c.caso("AUD-09", "Las fechas son días de Argentina: hoy trae lo de la corrida; ayer, nada"):
         consulta(p, lambda: elegir_opcion(p, "auditlist-actorId", actor["email"]))

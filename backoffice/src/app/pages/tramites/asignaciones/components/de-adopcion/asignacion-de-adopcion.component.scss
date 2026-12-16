@@ -1,0 +1,18 @@
+// Valor de "Asignación" en los datos de un trámite del organismo: estado y vigencia en una línea, con el enlace debajo.
+:host {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--theme-space-2xs);
+}
+
+.asigadop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--theme-space-xs) var(--theme-space-sm);
+
+  &__aviso {
+    color: var(--theme-text-tertiary);
+  }
+}

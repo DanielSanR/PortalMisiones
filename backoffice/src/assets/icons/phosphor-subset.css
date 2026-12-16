@@ -149,9 +149,6 @@
 .ph.ph-eye-slash:before {
   content: "\e224";
 }
-.ph.ph-file-arrow-down:before {
-  content: "\e232";
-}
 .ph.ph-file-text:before {
   content: "\e23a";
 }
@@ -181,6 +178,9 @@
 }
 .ph.ph-globe-simple:before {
   content: "\e28e";
+}
+.ph.ph-handshake:before {
+  content: "\e582";
 }
 .ph.ph-identification-badge:before {
   content: "\e6f6";

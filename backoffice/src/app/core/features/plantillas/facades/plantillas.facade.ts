@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { AuthTokenService } from '@core/services/auth-token.service';
-import { BehaviorSubject, Observable, catchError, defer, forkJoin, map, of, shareReplay, switchMap, tap } from 'rxjs';
+import { BehaviorSubject, Observable, catchError, defer, distinctUntilChanged, forkJoin, map, of, shareReplay, switchMap, tap } from 'rxjs';
 import { ModalidadesRepository } from '@features/modalidades';
 import { CategoriasRepository, CategoriaVM } from '@features/categorias';
 import { EtiquetasRepository } from '@features/etiquetas';
@@ -47,8 +47,14 @@ const SEPARADOR_CATEGORIA = ' › ';
 @Injectable({ providedIn: 'root' })
 export class PlantillasFacade {
   private readonly _plantillas$ = new BehaviorSubject<PlantillaVM[]>([]);
-  /** Solo las activas: el backend no lista las desactivadas. */
+  /** Solo las activas; con alcance de organismo, solo las que tiene asignadas y vigentes. */
   readonly plantillas$ = this._plantillas$.asObservable();
+
+  /** ¿La sesión solo ve las plantillas asignadas a su organismo? (`/api/procedure-template` con alcance de organismo). */
+  readonly soloAsignadas$: Observable<boolean> = defer(() => this.auth.getCurrentUser$()).pipe(
+    map((usuario) => usuario?.scope === 'organismo'),
+    distinctUntilChanged(),
+  );
 
   private catalogosCache$: Observable<PlantillaCatalogos> | null = null;
   /** Permisos con los que se armó la caché: si la sesión cambia (otro rol), se rearma. */

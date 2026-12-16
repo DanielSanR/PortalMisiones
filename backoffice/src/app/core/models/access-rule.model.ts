@@ -8,6 +8,8 @@ import { UserRole } from '../enums/user-role.enum';
  *   `READ_ORGANISM` o es admin provincial"; ver `CREAR_ETIQUETA_ACCESS`). Vacío/ausente = sin condición.
  * - `organismoPropio`: exige que la sesión esté atada a un organismo conocido (`scope: "organismo"` de
  *   `/api/auth/me`). Pensado como alternativa de `anyOf`: "puede leer organismos O ya tiene el suyo".
+ * - `alcanceGlobal`: exige que la sesión sea de alcance global (`scope: "global"`). Con el alcance desconocido NO se
+ *   cumple: no se ofrece algo que el backend puede rechazar.
  * Sin regla (`undefined`) = accesible para cualquier usuario autenticado (ej. Dashboard/Home).
  */
 export interface AccessRule {
@@ -16,4 +18,5 @@ export interface AccessRule {
   requireRoles?: UserRole[];
   anyOf?: AccessRule[];
   organismoPropio?: boolean;
+  alcanceGlobal?: boolean;
 }

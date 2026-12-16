@@ -119,11 +119,20 @@ def crear_plantilla(api: Api, titulo: str, slug: str) -> dict:
     return api.ok("POST", "/api/procedure-template", {"slugBase": slug, "titleBase": titulo, "active": True})
 
 
+def cuerpo_asignacion(plantilla_id: str, organismo_id: str, **cambios) -> dict:
+    return {"procedureTemplateId": plantilla_id, "organismId": organismo_id, "active": True,
+            "effectiveFrom": "2026-01-01T00:00:00", "effectiveTo": None, **cambios}
+
+
+def asignar(plantilla_id: str, organismo_id: str) -> dict:
+    """Asigna la plantilla al organismo, vigente desde enero y sin fin. Siempre como SUPERADMIN."""
+    return Api(SUPERADMIN).ok("POST", "/api/procedure-template-assignment", cuerpo_asignacion(plantilla_id, organismo_id))
+
+
 def adoptar(api: Api, plantilla_id: str, organismo_id: str) -> dict:
-    return api.ok("POST", "/api/organism-procedure", {
-        "procedureTemplateId": plantilla_id, "organismId": organismo_id, "enabled": True,
-        "effectiveFrom": "2026-01-01T00:00:00", "effectiveTo": None,
-    })
+    """La única forma de tener un trámite del organismo: SUPERADMIN asigna y `api` adopta esa asignación."""
+    asignacion = asignar(plantilla_id, organismo_id)
+    return api.ok("POST", f"/api/procedure-template-assignment/{asignacion['id']}/adopt")
 
 
 def cuerpo_ficha(adopcion_id: str, localidad_id: str, slug: str, **cambios) -> dict:
@@ -228,6 +237,16 @@ def ir(pagina: Page, ruta: str) -> None:
 
 def contenido(pagina: Page) -> Locator:
     return pagina.locator("main#contenido")
+
+
+def buscar_en_lista(pagina: Page, texto: str) -> None:
+    """Filtra una lista y espera a que la búsqueda esté aplicada (va con 200 ms de demora).
+
+    Al aplicarse aparece la barra «Filtros activos» y la tabla baja: si eso pasa entre que se aprieta y se suelta el botón
+    del mouse, el clic no cae en la fila. El chip es la señal de que la tabla ya está en su lugar.
+    """
+    pagina.locator(".list-search__input").fill(texto)
+    expect(pagina.locator(".active-filters__chip", has_text=f"Búsqueda: {texto}")).to_be_visible()
 
 
 def accion(pagina: Page, nombre: str) -> Locator:

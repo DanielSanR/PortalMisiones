@@ -7,9 +7,10 @@ export interface OpcionDeAuditoria {
   nombre: string;
 }
 
-/** Todos los `entityType` que registra el backend (`dev` @ `cd1c702`). */
+/** Todos los `entityType` que registra el backend (`dev` @ `c47c980`). */
 export const TIPOS_DE_REGISTRO: readonly OpcionDeAuditoria[] = [
   { codigo: 'PROCEDURE_TEMPLATE', nombre: 'Plantilla provincial' },
+  { codigo: 'PROCEDURE_TEMPLATE_ASSIGNMENT', nombre: 'Asignación de plantilla' },
   { codigo: 'ORGANISM_PROCEDURE_LOCATION', nombre: 'Ficha por localidad' },
   { codigo: 'USER', nombre: 'Usuario' },
   { codigo: 'USER_ROLE_ASSIGNMENT', nombre: 'Asignación de rol' },

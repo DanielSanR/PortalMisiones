@@ -33,6 +33,20 @@ describe('cambiosDeAuditoria', () => {
     ]);
   });
 
+  it('una asignación de plantilla: estado en castellano, fechas con hora y la plantilla rotulada como id', () => {
+    const asignacion = {
+      id: 'as-1', procedureTemplateId: 'pt-1', organismId: 'o-1', active: true, adoptionStatus: 'PENDIENTE',
+      effectiveFrom: '2026-01-01T00:00:00', effectiveTo: '2026-12-31T23:59:59',
+    };
+    expect(pares(cambiosDeAuditoria(null, asignacion, DIRECTORIO).despues)).toEqual([
+      'Estado de la asignación: Pendiente', 'Activo: Sí', 'Vigente desde: 01/01/2026 00:00', 'Vigente hasta: 31/12/2026 23:59',
+      'Plantilla provincial (ID): pt-1', 'Organismo (ID): o-1',
+    ]);
+    const revocada = cambiosDeAuditoria(asignacion, { ...asignacion, active: false, adoptionStatus: 'REVOCADA' }, DIRECTORIO);
+    expect(pares(revocada.antes)).toEqual(['Estado de la asignación: Pendiente', 'Activo: Sí']);
+    expect(pares(revocada.despues)).toEqual(['Estado de la asignación: Revocada', 'Activo: No']);
+  });
+
   it('una clave que no conoce queda legible, y un objeto no rompe', () => {
     const cambios = cambiosDeAuditoria({ someNewField: { a: 1 }, active: false }, null, DIRECTORIO);
     expect(pares(cambios.antes)).toEqual(['Activo: No', 'Some new field: {"a":1}']);

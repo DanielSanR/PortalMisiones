@@ -19,10 +19,6 @@ export class AdopcionesRepository {
     return this.ds.getById(id);
   }
 
-  create(form: AdopcionFormValue): Observable<Adopcion> {
-    return this.ds.create(form);
-  }
-
   update(id: string, form: AdopcionFormValue): Observable<Adopcion> {
     return this.ds.update(id, form);
   }

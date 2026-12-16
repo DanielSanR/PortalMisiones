@@ -2,6 +2,8 @@ import { Injectable } from '@angular/core';
 import { Observable, delay, map, of } from 'rxjs';
 import { API_CODES } from '@core/constants/api-codes.constants';
 import { errorDeNegocio } from '@core/mocks/mock-errors';
+import { asignacionesVigentesDe } from '@core/mocks/vigencias.mock';
+import { AuthTokenService } from '@core/services/auth-token.service';
 import { canonicalizarSlug } from '@core/utils/slug.utils';
 import { PlantillasDataSource } from './plantillas.datasource';
 import { ProcedureTemplateRequestDTO, ProcedureTemplateResponseDTO } from '../models/plantilla.dto';
@@ -62,7 +64,7 @@ const SEMILLA: ProcedureTemplateResponseDTO[] = [
 /**
  * Implementación mock en memoria, fiel a las reglas de `ProcedureTemplateService`: listado solo de
  * activas, slug canonicalizado POR EL SERVIDOR y único (409 `4072`), plantilla inexistente (404 `4073`),
- * PUT total y DELETE lógico. No puede validar que los ids de catálogo existan (no conoce otros datasources).
+ * PUT total y DELETE lógico. Lee la sesión (`AuthTokenService`): con alcance de organismo solo se leen las asignadas. No puede validar que los ids de catálogo existan (no conoce otros datasources).
  *
  * `post` / `put` son el "servidor" simulado: reciben el request tal como viajaría y hacen lo que hace el
  * backend con él, sin confiar en que el front ya lo haya normalizado. `create` / `update` (el contrato del
@@ -72,12 +74,16 @@ const SEMILLA: ProcedureTemplateResponseDTO[] = [
 export class PlantillasMockDataSource extends PlantillasDataSource {
   private data: ProcedureTemplateResponseDTO[] = SEMILLA.map((dto) => ({ ...dto }));
 
+  constructor(private auth: AuthTokenService) {
+    super();
+  }
+
   list(): Observable<PlantillaVM[]> {
-    return of(this.data.filter((dto) => dto.active).map(toPlantillaVM)).pipe(delay(DELAY));
+    return of(this.visibles().filter((dto) => dto.active).map(toPlantillaVM)).pipe(delay(DELAY));
   }
 
   getById(id: string): Observable<PlantillaVM> {
-    const dto = this.data.find((x) => x.id === id);
+    const dto = this.visibles().find((x) => x.id === id);
     return dto ? of(toPlantillaVM(dto)).pipe(delay(DELAY)) : this.noExiste();
   }
 
@@ -118,6 +124,13 @@ export class PlantillasMockDataSource extends PlantillasDataSource {
     if (!this.data.some((x) => x.id === id)) return this.noExiste();
     this.data = this.data.map((x) => (x.id === id ? { ...x, active: false } : x));
     return of(void 0).pipe(delay(DELAY));
+  }
+
+  /** Con alcance de organismo, solo las que tienen una asignación vigente a ese organismo (`c47c980`). */
+  private visibles(): ProcedureTemplateResponseDTO[] {
+    if (this.auth.getCurrentUser()?.scope !== 'organismo') return this.data;
+    const asignadas = new Set(asignacionesVigentesDe(this.auth.getUserOrganismoId() ?? '').map((a) => a.plantillaId));
+    return this.data.filter((dto) => asignadas.has(dto.id));
   }
 
   /** `uk_procedure_templates_slug_base`: el slug (ya canónico) es único entre TODAS (activas o no). */

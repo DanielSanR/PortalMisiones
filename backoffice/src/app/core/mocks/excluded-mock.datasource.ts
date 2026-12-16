@@ -27,6 +27,7 @@ class MockExcluidoDelBuild {
 const excluido = MockExcluidoDelBuild as unknown as Type<never>;
 
 export const AdopcionesMockDataSource = excluido;
+export const AsignacionesMockDataSource = excluido;
 export const CategoriasMockDataSource = excluido;
 export const CuentaMockDataSource = excluido;
 export const DestinatariosMockDataSource = excluido;

@@ -120,7 +120,7 @@ paths:
 Ejemplo canónico: `pages/etiquetas/etiqueta-dialogo.ts` (diálogo), `pages/organismos/detail/organismo-detail.component.html`
 (página de una columna) y `pages/roles/form/` (página de dos paneles: `rol-campos.ts` + `role-form.component.*`).
 Por capacidad: `pages/categorias/categoria-dialogo.ts` (`derivado`, `vista`, `tree-select`),
-`pages/tramites/adopciones/adoptar-dialogo.ts` (fechas, `validarCon`, organismo `readonly`),
+`pages/tramites/asignaciones/asignacion-dialogo.ts` con `shared/utils/vigencia-campos.ts` (fechas, `validarCon`, campos `readonly`),
 `pages/tramites/fichas/components/puntos-atencion-panel/punto-dialogo.ts` (`vista` que escribe, `aviso`, `tip` de alerta, secciones),
 `pages/tramites/adopciones/detail/adopcion-detail.component.html` (embebido con pie propio),
 `pages/roles/form/rol-campos.ts` (`paneles`, `transformar`, `custom` + `appCampoPropio`) y

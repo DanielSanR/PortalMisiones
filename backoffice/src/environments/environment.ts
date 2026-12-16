@@ -38,6 +38,7 @@ export const environment = {
     // el front pida al backend plantillas con ids del mock (`pt-1`) → 500. Para la cadena real contra el backend
     // local: `npm run start:local` (environment.local.ts).
     plantillas: 'mock',       // fase 1 (real en start:local)
+    asignaciones: 'mock',     // misma cadena: de qué plantilla y organismo sale cada adopción
     adopciones: 'mock',       // fase 2 (real en start:local; G-15 ya corregido en dev)
     'fichas-locales': 'mock', // fase 3 (real en start:local, staging y prod; requiere backend >= cd1c702)
     'puntos-atencion': 'mock', // fase 4 (misma fuente que fichas)

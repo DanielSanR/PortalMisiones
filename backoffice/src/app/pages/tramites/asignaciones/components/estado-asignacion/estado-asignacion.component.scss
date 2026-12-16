@@ -1,0 +1,9 @@
+// ==========================================================================
+// Estado de una asignación. La pill (forma, dot, tonos) es la clase global
+// `.pill` (shared-styles/_components.scss); acá solo el host.
+// ==========================================================================
+
+:host {
+  display: inline-flex;
+  max-width: 100%;
+}

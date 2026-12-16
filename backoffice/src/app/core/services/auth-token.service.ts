@@ -99,7 +99,7 @@ export class AuthTokenService {
   }
 
   // ── Alcance y organismo de la sesión (`GET /api/auth/me`, backend `586b670`, G-2) ─────────────
-  // El alcance crudo (`scope`) queda en `getCurrentUser()`: la UI no decide por él sino por el organismo.
+  // Para los datos manda el organismo. Para autorizar, el alcance (`scope`) entra por las reglas (`AccessRule.alcanceGlobal`).
   /** Id del organismo de la sesión, o `null` (global / no informado). Atajo de `getUserOrganismo()?.id`. */
   getUserOrganismoId(): string | null {
     return this.getUserOrganismo()?.id ?? null;

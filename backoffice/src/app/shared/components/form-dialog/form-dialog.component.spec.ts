@@ -1,3 +1,4 @@
+import { FormGroup } from '@angular/forms';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -195,7 +196,7 @@ describe('FormDialogComponent', () => {
 
       await fixture.componentInstance.onSubmit({ nombre: 'Ana' });
 
-      expect(guardar).toHaveBeenCalledOnceWith({ nombre: 'Ana' });
+      expect(guardar).toHaveBeenCalledOnceWith({ nombre: 'Ana' }, jasmine.any(FormGroup));
       expect(close).toHaveBeenCalledOnceWith('guardado');
     });
 
@@ -305,7 +306,7 @@ describe('FormDialogComponent', () => {
       enterEnElCampo();
       await asentar();
 
-      expect(guardar).toHaveBeenCalledOnceWith({ nombre: 'Cambiado' });
+      expect(guardar).toHaveBeenCalledOnceWith({ nombre: 'Cambiado' }, jasmine.any(FormGroup));
       expect(close).toHaveBeenCalledOnceWith('guardado');
     });
   });

@@ -213,7 +213,7 @@ export class AdminLayoutComponent implements OnInit {
       case 'cerrar-sesion': this.logout(); return;
       case 'colapsar-nav': this.toggleCollapse(); return;
     }
-    // `navigateByUrl` y no `navigate([...])`: una ruta con query (`?adoptar=1`) se codificaría como path.
+    // `navigateByUrl` y no `navigate([...])`: una ruta con query (`?tab=revision`) se codificaría como path.
     if (resultado.route) this.router.navigateByUrl(resultado.route);
   }
 

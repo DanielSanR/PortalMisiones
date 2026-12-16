@@ -1,0 +1,34 @@
+@if (estado$ | async; as estado) {
+  @if (estado.tipo === 'cargando') {
+    <p class="asigplant-mensaje" role="status">
+      <i class="ph ph-spinner-gap spin" aria-hidden="true"></i>
+      Cargando los organismos asignados…
+    </p>
+  } @else if (estado.tipo === 'error') {
+    <div class="asigplant-mensaje asigplant-mensaje--error" role="alert">
+      <i class="ph ph-cloud-slash" aria-hidden="true"></i>
+      <span>No pudimos cargar los organismos asignados.</span>
+      <button type="button" mat-button color="primary" (click)="reintentar()">
+        <i class="ph ph-arrow-clockwise" aria-hidden="true"></i> Reintentar
+      </button>
+    </div>
+  } @else if (!estado.valor.length) {
+    <p class="asigplant-mensaje">
+      <i class="ph ph-handshake" aria-hidden="true"></i>
+      No está asignada a ningún organismo que puedas ver. Sin una asignación no se puede adoptar.
+    </p>
+  } @else {
+    <ul class="asigplant">
+      @for (asignacion of estado.valor; track asignacion.id) {
+        <li class="asigplant-item">
+          <a class="asigplant-item__organismo" [routerLink]="rutaLista" [queryParams]="soloLaAsignacion(asignacion.id)"
+             [class.asigplant-item__organismo--faltante]="!asignacion.organismoNombre">
+            {{ asignacion.organismoNombre ?? sinOrganismo }}
+          </a>
+          <app-rango-vigencia class="asigplant-item__vigencia" [desde]="asignacion.vigenteDesde" [hasta]="asignacion.vigenteHasta"></app-rango-vigencia>
+          <app-estado-asignacion [estado]="asignacion.estado"></app-estado-asignacion>
+        </li>
+      }
+    </ul>
+  }
+}

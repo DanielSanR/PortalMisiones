@@ -11,8 +11,8 @@ import { Adopcion, AdopcionFormValue } from '../models/adopcion.vm';
 
 /**
  * Implementación HTTP real (`/api/organism-procedure`, permisos `*_ADOPTION`). El alcance lo decide el
- * backend (`OrganismScope`): global para SA/AB, el propio organismo para AO. Nada abre el diálogo
- * global de error: el diálogo "Adoptar" y el detalle traducen `4080`/`4073`/`4012` en su banner, y
+ * backend (`OrganismScope`): global para SA/AB, el propio organismo para AO y AGENT, que solo leen (escribir
+ * da 403 `4029`). Nada abre el diálogo global de error: el detalle traduce `4080`/`4073`/`4012` en su banner, y
  * lista y detalle muestran su propio estado de error con "Reintentar".
  */
 @Injectable()
@@ -32,12 +32,6 @@ export class AdopcionesHttpDataSource extends AdopcionesDataSource {
   getById(id: string): Observable<Adopcion> {
     return this.http
       .get<ResponseDTO<OrganismProcedureResponseDTO>>(`${this.apiUrl}/${encodeURIComponent(id)}`, sinDialogoGlobal())
-      .pipe(map((res) => toAdopcion(res.data)));
-  }
-
-  create(form: AdopcionFormValue): Observable<Adopcion> {
-    return this.http
-      .post<ResponseDTO<OrganismProcedureResponseDTO>>(this.apiUrl, toOrganismProcedureRequest(form), sinDialogoGlobal())
       .pipe(map((res) => toAdopcion(res.data)));
   }
 

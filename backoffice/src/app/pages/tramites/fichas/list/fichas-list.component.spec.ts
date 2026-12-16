@@ -162,6 +162,24 @@ describe('FichasListComponent · bandeja de revisión, filtros y workflow', () =
 
   afterEach(() => desmontarLista(po));
 
+  it('en revisión con el trámite vencido: "Publicar" se ve, dice por qué no se puede y no abre nada; "Rechazar" sí', fakeAsync(() => {
+    montar([{ ...FICHAS[4], adopcionNoVigente: 'vencida' }]);
+    const publicar = po.abrirMenu(0).find((b) => b.textContent!.includes('Publicar'))!;
+    expect(publicar.getAttribute('aria-disabled')).toBe('true');
+    // El tooltip suma su propio id al del motivo.
+    const descripciones = publicar.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)?.textContent);
+    expect(descripciones).toContain('No se puede publicar porque el trámite del organismo ya venció.');
+    publicar.click();
+    po.asentar();
+    expect(po.confirmacion()).toBeNull();
+
+    const bloqueadas = (ficha: FichaLocalVM): string[] =>
+      po.fixture.componentInstance.accionesDe(ficha, () => ['publicar', 'rechazar']).filter((a) => a.disabled).map((a) => a.label);
+    expect(bloqueadas({ ...FICHAS[4], adopcionNoVigente: 'vencida' })).toEqual(['Publicar']);
+    expect(bloqueadas(FICHAS[4])).toEqual([]);
+    flush();
+  }));
+
   it('quien puede publicar ve la tab "En revisión" con su contador; elegirla filtra sin dejar chip y vuelve a la primera página', fakeAsync(() => {
     montar();
     expect(po.tabs().map((t) => t.etiqueta)).toEqual(['Todas', 'En revisión1']);

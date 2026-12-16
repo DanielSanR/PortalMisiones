@@ -50,7 +50,8 @@ describe('errores de guardado de la ficha', () => {
     const texto = mensajeErrorGuardado(noExiste('OrganismProcedure'), form);
     expect(texto).toBe(TEXTO_ADOPCION_NO_VIGENTE);
     expect(texto).toBe('El trámite del organismo ya no está vigente (lo deshabilitaron, todavía no empezó a regir o ya venció), '
-      + 'así que no se le pueden crear ni editar fichas. Revisá su vigencia en Trámites del organismo.');
+      + 'así que no se le pueden crear ni editar fichas. Podés ver su vigencia en Trámites del organismo; si tu cuenta '
+      + 'no puede cambiarla, pedíselo a la administración del backoffice.');
     expect(texto).toContain('El trámite del organismo ya no está vigente');
     expect(texto).not.toContain('OrganismProcedure');
     expect(texto).not.toContain('identificador');
@@ -116,6 +117,22 @@ describe('errores de guardado de la ficha', () => {
 
   it('una ficha sin contenido (backend viejo) tiene su texto', () => {
     expect(mensajeErrorGuardado(new FichaSinContenidoError(), form)).toBe(TEXTO_FICHA_SIN_CONTENIDO);
+  });
+});
+
+describe('mensajeErrorAccion: 4077 según la acción', () => {
+  it('al publicar nombra también la vigencia del trámite, sin afirmar cuál de las causas es', () => {
+    for (const accion of ['publicar', 'enviar-y-publicar'] as const) {
+      const texto = mensajeErrorAccion(error(4077, 409), accion);
+      expect(texto).toContain('La ficha no se publicó');
+      expect(texto).toContain('puede que el trámite del organismo no esté vigente o esté deshabilitado');
+    }
+  });
+
+  it('en las demás acciones solo puede ser un cambio de estado', () => {
+    for (const accion of ['rechazar', 'despublicar', 'enviar-a-revision'] as const) {
+      expect(mensajeErrorAccion(error(4077, 409), accion)).toContain('La ficha cambió de estado');
+    }
   });
 });
 

@@ -15,14 +15,14 @@ separados por coma (`core/utils/role.utils.ts`). Códigos: `core/constants/permi
 
 ## Hacé
 - Toda decisión de acceso pasa por `canPerform` / `evaluateAccess` (`@core/utils/authorization.utils`) con una `AccessRule`
-  (`permissions`, `mode`, `requireRoles`, `anyOf`, `organismoPropio`). Nav, ruta, botón y fila usan **la misma regla**:
+  (`permissions`, `mode`, `requireRoles`, `anyOf`, `organismoPropio`, `alcanceGlobal`). Nav, ruta, botón y fila usan **la misma regla**:
   - **Ruta**: `canActivate: [accessGuard]` + `data: { access: <AccessRule>, redirectTo: HOME, breadcrumb: [...] }`.
   - **Nav y buscador de comandos**: `NAV_GROUPS` (`core/constants/role-mapping.constants.ts`) y `COMANDOS` (`comandos.constants.ts`).
   - **Botón o bloque**: `*appHasPermission="'CREATE_X'"` o `*appHasPermission="REGLA_ACCESS"`.
   - **Acción de fila**: `RowAction.permission` o `RowAction.rule`. CTA del vacío: `[emptyActionPermission]`.
   - **Diálogo por URL**: `validarDialogoDeLista({ nuevo: …, editar: … })` en la ruta de la lista.
 - Regla compuesta (el permiso solo no alcanza para que la pantalla funcione): una constante con nombre en
-  `core/constants/policy-overrides.constants.ts` (`CREAR_ETIQUETA_ACCESS`, `ADOPTAR_ACCESS`, `EDITAR_USUARIO_ACCESS`) y se
+  `core/constants/policy-overrides.constants.ts` (`CREAR_ETIQUETA_ACCESS`, `CREAR_FICHA_ACCESS`, `EDITAR_USUARIO_ACCESS`) y se
   reutiliza en ruta, nav, comando, botón y fila. Si el prerrequisito vale para **todo** uso del permiso: `PERMISSION_PREREQUISITES`.
 - Lo que depende de sesión **y** del estado del dominio (acciones del workflow de una ficha) lo expone el facade como
   Observable (`FichasLocalesFacade.accionesWorkflow$`); quién publica lo decide `PUBLISH_VARIANT`, no el rol.
@@ -32,7 +32,8 @@ separados por coma (`core/utils/role.utils.ts`). Códigos: `core/constants/permi
 - Gatear por rol (`UserRole`, `requireRoles`) algo que el backend autoriza por permiso. **Escape por rol cerrado**:
   Roles y Permisos (`LEER_ROLES_PERMISOS_ACCESS` = SUPERADMIN o ADMIN_BACKOFFICE; `ESCRIBIR_ROLES_PERMISOS_ACCESS` = solo
   SUPERADMIN), Auditoría (`LEER_AUDITORIA_ACCESS` = solo SUPERADMIN; no hay permiso) y Feedback (`MODERAR_FEEDBACK_ACCESS` =
-  `MODERATE_FEEDBACK` **y** rol SUPERADMIN o ADMIN_BACKOFFICE). Son los endpoints que el backend autoriza por rol.
+  `MODERATE_FEEDBACK` **y** rol SUPERADMIN o ADMIN_BACKOFFICE) y escribir Asignaciones (`ASIGNAR_PLANTILLA_ACCESS`,
+  `EDITAR_ASIGNACION_ACCESS` y `REVOCAR_ASIGNACION_ACCESS`: `*_ADOPTION` **y** esos mismos roles). Son los endpoints que el backend autoriza por rol.
 - Inyectar `AuthTokenService` o `AuthService` en `pages/` para preguntar `can(...)`: usá la directiva, `RowAction` o el facade.
 - Comparar strings de rol o de permiso a mano (`user.role === 'SUPERADMIN'`, `permissions.includes(...)`).
 - Mostrar un botón que termina en 403, o esconderlo con CSS. Asumir que el usuario tiene localidad (el backend real no la da).

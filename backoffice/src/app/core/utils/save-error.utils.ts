@@ -1,5 +1,5 @@
 import { FormGroup } from '@angular/forms';
-import { extractErrorCode } from '../models/api-response.model';
+import { extractErrorCode, extractErrorMessage } from '../models/api-response.model';
 import { textoDeErrorHttp } from './http-error-text.utils';
 
 /**
@@ -20,6 +20,14 @@ export interface ConflictoDeCampo {
   /** Texto bajo el campo (o del banner, si no hay `control`). */
   mensaje: string;
 }
+
+/**
+ * `cuando` para un `4073`: ¿nombra esta entidad? ("El objeto <Etiqueta> con el identificador … no existe."). Es la única señal
+ * que da el backend para distinguirlas: se lee solo para elegir el texto propio, nunca se muestra. `\b` a ambos lados:
+ * "ProcedureTemplate" no debe coincidir dentro de "ProcedureTemplateAssignment".
+ */
+export const nombraEntidad = (etiqueta: string) => (body: unknown): boolean =>
+  new RegExp(`\\b${etiqueta}\\b`).test(extractErrorMessage(body) ?? '');
 
 /**
  * Traduce un error de guardado al form. Si el código de negocio coincide con algún conflicto

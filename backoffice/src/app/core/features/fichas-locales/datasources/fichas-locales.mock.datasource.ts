@@ -3,6 +3,7 @@ import { Observable, delay, map, of } from 'rxjs';
 import { API_CODES } from '@core/constants/api-codes.constants';
 import { errorDeNegocio } from '@core/mocks/mock-errors';
 import { adopcionesDeshabilitadas$, registrarFichas } from '@core/mocks/fichas-activas.mock';
+import { esAdopcionNoVigente } from '@core/mocks/vigencias.mock';
 import { semillaAtadaAAdopciones } from '@core/config/data-source.config';
 import { FichasLocalesDataSource } from './fichas-locales.datasource';
 import {
@@ -125,12 +126,14 @@ function versionDe(fila: FilaMock, numero: number, fecha: Date): OtlVersionRespo
  * - `list` admite el mismo filtro por adopción que `?organismProcedureId=` (activas e inactivas).
  * - POST siempre en `BORRADOR`, versión 1; PUT (el estado se conserva), transición, rechazo y `DELETE` suman una
  *   versión al historial, que copia el motivo del último rechazo (igual que el backend).
- * - Transiciones inválidas, y publicar o despublicar una ficha inactiva → 409 `4077`. Rechazar sin motivo → 400 `4012`.
+ * - Transiciones inválidas, publicar o despublicar una ficha inactiva, y publicar con la adopción no vigente → 409 `4077`.
+ *   Rechazar sin motivo → 400 `4012`.
  * - Ficha inexistente → 404 `4073`; `organismProcedureId`, `locationId`, `slug` o `active` faltantes → 400 `4012`.
  * - Unicidad entre fichas ACTIVAS, y solo si la que se guarda queda activa: `(adopción, localidad)` y slug en toda la
  *   provincia → 409 `4072`.
- * No puede validar que la adopción exista y esté vigente, ni que la localidad exista (no conoce otros
- * datasources): el 404 de adopción no vigente solo se ve contra el backend real.
+ * - Crear o editar con la adopción no vigente → 404 `4073` (`OrganismProcedure`). La vigencia la publica el mock de
+ *   adopciones (`vigencias.mock`); de una que no conoce no se sabe nada y no se la rechaza.
+ * No puede validar que la localidad exista (no conoce otros datasources).
  */
 @Injectable()
 export class FichasLocalesMockDataSource extends FichasLocalesDataSource {
@@ -161,6 +164,7 @@ export class FichasLocalesMockDataSource extends FichasLocalesDataSource {
   create(form: FichaLocalFormValue): Observable<FichaLocal> {
     const request = toOrganismProcedureLocationRequest(form);
     if (!this.completo(request)) return this.errorDeValidacion();
+    if (esAdopcionNoVigente(request.organismProcedureId)) return this.errorInexistente(request.organismProcedureId, 'OrganismProcedure');
     const duplicado = this.duplicado(request, null);
     if (duplicado) return this.errorDuplicado(duplicado);
     const nueva: FilaMock = {
@@ -180,6 +184,7 @@ export class FichasLocalesMockDataSource extends FichasLocalesDataSource {
     // Igual que el backend: primero valida el DTO (`@Valid`), después busca la ficha.
     if (!this.completo(request)) return this.errorDeValidacion();
     if (!existente) return this.errorInexistente(id);
+    if (esAdopcionNoVigente(request.organismProcedureId)) return this.errorInexistente(request.organismProcedureId, 'OrganismProcedure');
     const duplicado = this.duplicado(request, id);
     if (duplicado) return this.errorDuplicado(duplicado);
     // Igual que el backend: el PUT edita el contenido y conserva el estado vigente.
@@ -194,6 +199,7 @@ export class FichasLocalesMockDataSource extends FichasLocalesDataSource {
     if (!transicionPermitida(existente.publicationStatus, destino) || (exigeActiva && !existente.active)) {
       return this.errorDeTransicion();
     }
+    if (destino === 'PUBLICADO' && esAdopcionNoVigente(existente.organismProcedureId ?? '')) return this.errorDeTransicion();
     return this.guardarVersion(existente, { publicationStatus: destino });
   }
 
@@ -292,7 +298,7 @@ export class FichasLocalesMockDataSource extends FichasLocalesDataSource {
     return errorDeNegocio(API_CODES.PUBLICATION_TRANSITION_INVALID, TEXTO_4077);
   }
 
-  private errorInexistente(id: string): Observable<never> {
-    return errorDeNegocio(API_CODES.ENTITY_NOT_FOUND, `El objeto OrganismProcedureLocation con el identificador ${id} no existe.`, 404);
+  private errorInexistente(id: string, etiqueta = 'OrganismProcedureLocation'): Observable<never> {
+    return errorDeNegocio(API_CODES.ENTITY_NOT_FOUND, `El objeto ${etiqueta} con el identificador ${id} no existe.`, 404);
   }
 }

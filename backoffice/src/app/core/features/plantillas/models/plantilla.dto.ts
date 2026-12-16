@@ -1,8 +1,9 @@
 /**
- * Contrato real de `/api/procedure-template` (backend `origin/dev` @ `586b670`,
+ * Contrato real de `/api/procedure-template` (backend `origin/dev` @ `c47c980`,
  * `ProcedureTemplateRequestDTO` / `ProcedureTemplateResponseDTO`). Ver PLAN_TRAMITES_API.md §1.2.
  *
- * El response trae SOLO ids (sin nombres ni fechas). Los UUID viajan como string.
+ * El response trae SOLO ids (sin nombres ni fechas). Los UUID viajan como string. Trae además `procedureTemplateId` (igual
+ * a `id`), `assignmentId` y `adoptionStatus`, que el front no usa: la asignación se lee de su propio endpoint.
  */
 export interface ProcedureTemplateResponseDTO {
   id: string;

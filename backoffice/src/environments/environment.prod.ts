@@ -26,9 +26,8 @@ export const environment = {
   // En prod, lo aún no expuesto por backend permanece mockeado hasta que exista el endpoint.
   // `apiBaseUrl` apunta al host de staging. Toda la cadena de trámites (etiquetas, plantillas, adopciones, fichas
   // por localidad y puntos de atención) va en real.
-  // Requiere backend >= `cd1c702`: el historial, el rechazo, el rol de los usuarios y `MODERATE_FEEDBACK` no existen antes.
-  // NO desplegar contra uno anterior: ahí deshabilitar un trámite no despublica sus fichas y, al rehabilitarlo, vuelven
-  // solas al portal. Confirmar la versión del backend en cada deploy.
+  // Requiere backend >= `c47c980`: `/api/procedure-template-assignment` no existe antes. NO desplegar contra uno anterior:
+  // falla la pantalla Asignaciones y nadie puede adoptar una plantilla. Confirmar la versión del backend en cada deploy.
   // Fichas y puntos quedan en real por decisión del dueño del producto (no volver a mock).
   // ⚠️ Los MockDataSource de los features que acá van por HTTP se EXCLUYEN del build (angular.json →
   // production → fileReplacements → core/mocks/excluded-mock.datasource.ts). Si pasás un feature a 'mock',
@@ -39,6 +38,7 @@ export const environment = {
     usuarios: 'local',
     // Trámites (PLAN_TRAMITES_API.md §5): cada recurso se activa en su fase.
     // plantillas: /api/procedure-template real → hereda default real.
+    // asignaciones: /api/procedure-template-assignment real (backend >= `c47c980`) → hereda default real.
     // adopciones: /api/organism-procedure real → hereda default real.
     // fichas-locales: /api/organism-procedure-location real → hereda default real.
     // puntos-atencion: /api/attention-point real (misma fuente que fichas) → hereda default real.

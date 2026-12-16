@@ -1,0 +1,22 @@
+@if (estado$ | async; as estado) {
+  @if (estado.tipo === 'ok') {
+    <span class="asigadop">
+      <app-estado-asignacion [estado]="estado.valor.estado"></app-estado-asignacion>
+      <app-rango-vigencia [desde]="estado.valor.vigenteDesde" [hasta]="estado.valor.vigenteHasta"></app-rango-vigencia>
+    </span>
+    <a class="detail-link" [routerLink]="rutaLista" [queryParams]="soloLaAsignacion(estado.valor.id)">
+      Ver asignación <i class="ph ph-arrow-up-right" aria-hidden="true"></i>
+    </a>
+  } @else if (estado.tipo === 'cargando') {
+    <span class="asigadop__aviso">Cargando…</span>
+  } @else if (estado.noExiste) {
+    <span class="asigadop__aviso">Tu cuenta no la puede ver en este momento</span>
+  } @else {
+    <span class="asigadop" role="alert">
+      <span class="asigadop__aviso">No pudimos cargar la asignación.</span>
+      <button type="button" mat-button color="primary" (click)="reintentar()">
+        <i class="ph ph-arrow-clockwise" aria-hidden="true"></i> Reintentar
+      </button>
+    </span>
+  }
+}

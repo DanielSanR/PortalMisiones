@@ -15,7 +15,7 @@ import { AtajoDirective } from '@shared/directives/atajo.directive';
 import { ActiveFiltersComponent, FiltroActivo } from '@shared/components/active-filters';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import { PageActionsDirective } from '@shared/directives/page-actions.directive';
-import { ListaCliente, textosDeVacio } from '@shared/utils/lista-cliente';
+import { ListaCliente, TextosDeVacio } from '@shared/utils/lista-cliente';
 import { confirmarBaja } from '@shared/utils/confirmar-baja';
 import { PlantillaOpcion, PlantillaVM, PlantillasFacade } from '@features/plantillas';
 import { RUTA_DETALLE_PLANTILLA, RUTA_EDITAR_PLANTILLA, RUTA_NUEVA_PLANTILLA } from '../plantillas.rutas';
@@ -32,10 +32,28 @@ interface FiltrosDePlantillas {
   categoriaId: string;
   modalidadId: string;
   opciones: OpcionesDeFiltro;
+  /** Con alcance de organismo la lista trae solo las asignadas a él: el vacío lo dice. */
+  soloAsignadas: boolean;
 }
 
+const VACIO: TextosDeVacio = {
+  emptyTitle: 'Todavía no hay plantillas provinciales',
+  emptyMessage: 'Cada plantilla es la base de un trámite: se asigna a los organismos y ellos la adoptan.',
+  emptyActionLabel: 'Nueva plantilla',
+};
+const VACIO_DE_ORGANISMO: TextosDeVacio = {
+  emptyTitle: 'Tu organismo no tiene plantillas asignadas',
+  emptyMessage: 'Acá aparecen las plantillas provinciales que le asignen a tu organismo, mientras la asignación esté vigente.',
+  emptyActionLabel: 'Nueva plantilla',
+};
+const SIN_RESULTADOS: TextosDeVacio = {
+  emptyTitle: 'Sin resultados',
+  emptyMessage: 'Ninguna plantilla coincide con la búsqueda o los filtros aplicados.',
+  emptyActionLabel: 'Limpiar filtros',
+};
+
 /**
- * Listado de plantillas provinciales. El backend devuelve la lista completa (solo activas) sin
+ * Listado de plantillas provinciales. El backend devuelve la lista completa (solo activas; con alcance de organismo, las asignadas) sin
  * paginar ni filtrar: búsqueda, filtros, orden y paginado son client-side sobre `plantillas$`.
  */
 @Component({
@@ -88,8 +106,8 @@ export class PlantillasListComponent implements OnInit {
     cargar: () => this.facade.loadPlantillas(),
     buscarEn: (p) => [p.titulo, p.slug],
     comparar: (a, b, columna) => this.comparar(a, b, columna),
-    filtros$: combineLatest([this.categoria$, this.modalidad$, this.opciones$]).pipe(
-      map(([categoriaId, modalidadId, opciones]): FiltrosDePlantillas => ({ categoriaId, modalidadId, opciones })),
+    filtros$: combineLatest([this.categoria$, this.modalidad$, this.opciones$, this.facade.soloAsignadas$]).pipe(
+      map(([categoriaId, modalidadId, opciones, soloAsignadas]): FiltrosDePlantillas => ({ categoriaId, modalidadId, opciones, soloAsignadas })),
     ),
     filtrar: (buscadas, { categoriaId, modalidadId }) => buscadas.filter((p) =>
       (!categoriaId || p.categoriaPrincipal?.id === categoriaId || p.categorias.some((c) => c.id === categoriaId))
@@ -103,18 +121,7 @@ export class PlantillasListComponent implements OnInit {
       if (clave === 'categoria') this.categoriaCtrl.setValue('');
       if (clave === 'modalidad') this.modalidadCtrl.setValue('');
     },
-    extras: textosDeVacio(
-      {
-        emptyTitle: 'Todavía no hay plantillas provinciales',
-        emptyMessage: 'Creá la primera para que los organismos puedan adoptarla.',
-        emptyActionLabel: 'Nueva plantilla',
-      },
-      {
-        emptyTitle: 'Sin resultados',
-        emptyMessage: 'Ninguna plantilla coincide con la búsqueda o los filtros aplicados.',
-        emptyActionLabel: 'Limpiar filtros',
-      },
-    ),
+    extras: ({ hayFiltros, filtros }) => (hayFiltros ? SIN_RESULTADOS : filtros.soloAsignadas ? VACIO_DE_ORGANISMO : VACIO),
   });
 
   readonly columns: TableColumn<PlantillaVM>[] = [

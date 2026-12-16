@@ -1,16 +1,17 @@
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom, of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { firstValueFrom, of, throwError } from 'rxjs';
 import { AuthTokenService } from '@core/services/auth-token.service';
 import { OrganismoDeSesion } from '@core/models/auth.model';
 import { PlantillaVM, PlantillasRepository } from '@features/plantillas';
 import { OrganismoVM, OrganismosRepository } from '@features/organismos';
 import { AdopcionesRepository } from '../repositories/adopciones.repository';
-import { Adopcion } from '../models/adopcion.vm';
+import { Adopcion, AdopcionFormValue } from '../models/adopcion.vm';
 import { AdopcionesFacade } from './adopciones.facade';
 
 const IPS: OrganismoDeSesion = { id: 'org-1', nombre: 'Instituto de Previsión Social', sigla: 'IPS' };
 const ADOPCION: Adopcion = {
-  id: 'a-1', plantillaId: 'pt-1', organismoId: 'org-1', organismoTitularId: null, habilitada: true,
+  id: 'a-1', asignacionId: 'as-1', plantillaId: 'pt-1', organismoId: 'org-1', organismoTitularId: null, habilitada: true,
   vigenteDesde: new Date(2026, 0, 1), vigenteHasta: null,
 };
 
@@ -18,17 +19,20 @@ const ADOPCION: Adopcion = {
 describe('AdopcionesFacade — organismo de la sesión', () => {
   let organismos: jasmine.SpyObj<OrganismosRepository>;
   let plantillas: jasmine.SpyObj<PlantillasRepository>;
+  let adopciones: jasmine.SpyObj<AdopcionesRepository>;
 
   function crear(sesion: { organismo: OrganismoDeSesion | null; permisos: string[] }): AdopcionesFacade {
-    organismos = jasmine.createSpyObj<OrganismosRepository>('OrganismosRepository', ['getOptions', 'list']);
-    organismos.getOptions.and.returnValue(of([{ id: 'org-2', nombre: 'Rentas' }, { id: 'org-1', nombre: 'IPS' }]));
+    organismos = jasmine.createSpyObj<OrganismosRepository>('OrganismosRepository', ['list']);
     organismos.list.and.returnValue(of([]));
     plantillas = jasmine.createSpyObj<PlantillasRepository>('PlantillasRepository', ['list', 'getById']);
     plantillas.list.and.returnValue(of([
       { id: 'pt-1', titulo: 'Obtener el carnet', activa: true },
       { id: 'pt-2', titulo: 'Desactivada', activa: false },
     ] as PlantillaVM[]));
-    const adopciones = jasmine.createSpyObj<AdopcionesRepository>('AdopcionesRepository', ['list']);
+    plantillas.getById.and.callFake((id: string) => of({ id, titulo: 'Obtener el carnet', activa: true } as PlantillaVM));
+    adopciones = jasmine.createSpyObj<AdopcionesRepository>('AdopcionesRepository', ['list', 'getById', 'update']);
+    adopciones.update.and.callFake((id: string, form: AdopcionFormValue) => of({ ...form, id }));
+    adopciones.getById.and.returnValue(of(ADOPCION));
     adopciones.list.and.returnValue(of([ADOPCION]));
 
     TestBed.configureTestingModule({
@@ -50,48 +54,78 @@ describe('AdopcionesFacade — organismo de la sesión', () => {
     return TestBed.inject(AdopcionesFacade);
   }
 
-  describe('opciones de "Adoptar trámite"', () => {
-    it('sesión de organismo sin READ_ORGANISM: no pide /api/organism y fija el organismo de la sesión', async () => {
-      const facade = crear({ organismo: IPS, permisos: ['READ_PROCEDURE', 'CREATE_ADOPTION'] });
+  describe('título de una plantilla que la sesión no puede leer (asignación vencida o revocada)', () => {
+    const sinAsignar = (): AdopcionesFacade => {
+      const facade = crear({ organismo: IPS, permisos: ['READ_PROCEDURE'] });
+      plantillas.list.and.returnValue(of([]));
+      return facade;
+    };
 
-      const opciones = await firstValueFrom(facade.getOpcionesAdoptar());
+    it('el trámite se lista igual, sin título y sin error, y el 404 no se vuelve a pedir', async () => {
+      const facade = sinAsignar();
+      plantillas.getById.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404, error: { code: 4073 } })));
 
-      expect(organismos.getOptions).not.toHaveBeenCalled();
-      expect(opciones.organismos).toEqual([{ id: 'org-1', nombre: 'Instituto de Previsión Social (IPS)' }]);
-      expect(opciones.organismoFijo).toEqual({
-        id: 'org-1', nombre: 'Instituto de Previsión Social (IPS)',
-        motivo: 'Tu cuenta pertenece a Instituto de Previsión Social (IPS): solo podés adoptar trámites para ese organismo.',
+      const [fila] = await firstValueFrom(facade.loadAdopciones());
+      expect([fila.id, fila.plantillaTitulo]).toEqual(['a-1', null]);
+      await firstValueFrom(facade.loadAdopciones());
+      expect(plantillas.getById).toHaveBeenCalledOnceWith('pt-1');
+    });
+
+    it('si después vuelve a estar asignada, el título aparece al recargar', async () => {
+      const facade = sinAsignar();
+      plantillas.getById.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+      await firstValueFrom(facade.loadAdopciones());
+
+      plantillas.list.and.returnValue(of([{ id: 'pt-1', titulo: 'Obtener el carnet', activa: true }] as PlantillaVM[]));
+      expect((await firstValueFrom(facade.loadAdopciones()))[0].plantillaTitulo).toBe('Obtener el carnet');
+    });
+
+    it('el detalle lo vuelve a leer: si renovaron la asignación, aparece sin recargar la app', async () => {
+      const facade = sinAsignar();
+      plantillas.getById.and.returnValues(
+        throwError(() => new HttpErrorResponse({ status: 404 })), of({ id: 'pt-1', titulo: 'Obtener el carnet' } as PlantillaVM),
+      );
+      expect((await firstValueFrom(facade.loadAdopciones()))[0].plantillaTitulo).toBeNull();
+      expect((await firstValueFrom(facade.getDetalle('a-1'))).plantillaTitulo).toBe('Obtener el carnet');
+    });
+
+    it('si dejó de poder leerla con la app abierta, el detalle no sigue mostrando el título del listado', async () => {
+      const facade = crear({ organismo: IPS, permisos: ['READ_PROCEDURE'] });
+      expect((await firstValueFrom(facade.loadAdopciones()))[0].plantillaTitulo).toBe('Obtener el carnet');
+      plantillas.getById.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+      expect((await firstValueFrom(facade.getDetalle('a-1'))).plantillaTitulo).toBeNull();
+    });
+
+    it('un fallo que no es 404 se reintenta en el próximo uso', async () => {
+      const facade = sinAsignar();
+      plantillas.getById.and.returnValues(
+        throwError(() => new HttpErrorResponse({ status: 500 })), of({ id: 'pt-1', titulo: 'Desactivada' } as PlantillaVM),
+      );
+      expect((await firstValueFrom(facade.loadAdopciones()))[0].plantillaTitulo).toBeNull();
+      expect((await firstValueFrom(facade.loadAdopciones()))[0].plantillaTitulo).toBe('Desactivada');
+    });
+  });
+
+  describe('guardar', () => {
+    it('cambia solo lo tocado sobre lo que hay guardado ahora: no pisa la otra fecha ni vuelve a habilitar', async () => {
+      const facade = crear({ organismo: IPS, permisos: ['READ_PROCEDURE'] });
+      const ahora = { ...ADOPCION, habilitada: false, vigenteDesde: new Date(2026, 2, 1) };
+      adopciones.getById.and.returnValue(of(ahora));
+      const vigenteHasta = new Date(2026, 11, 31, 23, 59, 59);
+      await firstValueFrom(facade.update('a-1', { vigenteHasta }));
+      expect(adopciones.update).toHaveBeenCalledOnceWith('a-1', {
+        asignacionId: 'as-1', plantillaId: 'pt-1', organismoId: 'org-1', organismoTitularId: null, habilitada: false,
+        vigenteDesde: ahora.vigenteDesde, vigenteHasta,
       });
-      expect(opciones.plantillas).toEqual([{ id: 'pt-1', nombre: 'Obtener el carnet' }]);
     });
 
-    it('sesión de organismo CON READ_ORGANISM: igual manda el suyo (el backend rechaza cualquier otro)', async () => {
-      const facade = crear({ organismo: IPS, permisos: ['READ_PROCEDURE', 'READ_ORGANISM'] });
-
-      const opciones = await firstValueFrom(facade.getOpcionesAdoptar());
-
-      expect(organismos.getOptions).not.toHaveBeenCalled();
-      expect(opciones.organismoFijo?.id).toBe('org-1');
-    });
-
-    it('sesión global con READ_ORGANISM (o backend sin G-2): elige del catálogo, ordenado, sin nada fijo', async () => {
-      const facade = crear({ organismo: null, permisos: ['READ_PROCEDURE', 'READ_ORGANISM'] });
-
-      const opciones = await firstValueFrom(facade.getOpcionesAdoptar());
-
-      expect(organismos.getOptions).toHaveBeenCalledTimes(1);
-      expect(opciones.organismos.map((o) => o.nombre)).toEqual(['IPS', 'Rentas']);
-      expect(opciones.organismoFijo).toBeNull();
-    });
-
-    it('sin organismo en la sesión ni READ_ORGANISM: sin opciones y sin pedir el catálogo (como antes)', async () => {
-      const facade = crear({ organismo: null, permisos: ['READ_PROCEDURE'] });
-
-      const opciones = await firstValueFrom(facade.getOpcionesAdoptar());
-
-      expect(organismos.getOptions).not.toHaveBeenCalled();
-      expect(opciones.organismos).toEqual([]);
-      expect(opciones.organismoFijo).toBeNull();
+    it('rehabilitar reenvía la vigencia guardada', async () => {
+      const facade = crear({ organismo: IPS, permisos: ['READ_PROCEDURE'] });
+      adopciones.getById.and.returnValue(of({ ...ADOPCION, habilitada: false }));
+      await firstValueFrom(facade.update('a-1', { habilitada: true }));
+      expect(adopciones.update.calls.mostRecent().args[1]).toEqual(jasmine.objectContaining({
+        habilitada: true, vigenteDesde: ADOPCION.vigenteDesde, vigenteHasta: null,
+      }));
     });
   });
 
@@ -104,16 +138,6 @@ describe('AdopcionesFacade — organismo de la sesión', () => {
       expect(organismos.list).not.toHaveBeenCalled();
       expect(fila.organismoNombre).toBe('Instituto de Previsión Social (IPS)');
       expect(fila.plantillaTitulo).toBe('Obtener el carnet');
-    });
-
-    it('el listado y el diálogo "Adoptar trámite" nombran el organismo propio igual ("Nombre (SIGLA)")', async () => {
-      const facade = crear({ organismo: IPS, permisos: ['READ_PROCEDURE'] });
-
-      const [fila] = await firstValueFrom(facade.loadAdopciones());
-      const opciones = await firstValueFrom(facade.getOpcionesAdoptar());
-
-      expect(fila.organismoNombre).toBe(opciones.organismoFijo?.nombre ?? null);
-      expect(fila.organismoNombre).toBe(opciones.organismos[0].nombre);
     });
 
     it('con READ_ORGANISM también: el organismo propio lleva la etiqueta de la sesión, no el nombre del catálogo', async () => {

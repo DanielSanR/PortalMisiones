@@ -4,7 +4,7 @@ import { AdopcionVM } from '@features/adopciones';
 import { confirmDeshabilitar } from './adopcion-textos';
 
 const ADOPCION: AdopcionVM = {
-  id: 'a-1', plantillaId: 'p-1', organismoId: 'o-1', organismoTitularId: null, habilitada: true,
+  id: 'a-1', asignacionId: 'as-1', plantillaId: 'p-1', organismoId: 'o-1', organismoTitularId: null, habilitada: true,
   vigenteDesde: new Date(2026, 0, 10), vigenteHasta: null, plantillaTitulo: 'Obtener la licencia',
   organismoNombre: 'Posadas', vigente: true, estadoVigencia: 'vigente',
 };
@@ -23,7 +23,7 @@ describe('confirmDeshabilitar', () => {
   });
 
   it('aclara que habilitarlo después no las devuelve al portal', () => {
-    expect(confirmar().message).toContain('aunque después habilites o adoptes de nuevo el trámite, no vuelven al portal');
+    expect(confirmar().message).toContain('aunque después el trámite se habilite o se adopte de nuevo, no vuelven al portal');
   });
 
   it('409 4077: dice que no cambió nada y cómo destrabarlo, sin el texto del backend', () => {

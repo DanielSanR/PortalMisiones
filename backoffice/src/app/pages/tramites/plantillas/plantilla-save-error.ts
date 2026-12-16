@@ -31,8 +31,15 @@ export function esPlantillaInexistente(err: unknown): boolean {
   return status === 404 || code === API_CODES.ENTITY_NOT_FOUND;
 }
 
-/** Textos del panel "no existe", compartidos por el form y el detalle. */
-export const TEXTOS_PLANTILLA_INEXISTENTE = {
-  titulo: 'Esa plantilla no existe',
-  texto: 'Puede que el enlace esté mal escrito. Buscala en el listado.',
-} as const;
+/**
+ * Textos del panel "no existe", compartidos por el form y el detalle. `soloAsignadas` (`PlantillasFacade.soloAsignadas$`): con
+ * alcance de organismo el backend responde lo mismo si la plantilla existe pero no está asignada.
+ */
+export function textosDePlantillaInexistente(soloAsignadas: boolean): { titulo: string; texto: string } {
+  return soloAsignadas
+    ? {
+      titulo: 'Esa plantilla no está disponible',
+      texto: 'Puede que el enlace esté mal escrito o que la plantilla no esté asignada a tu organismo. Buscala en el listado.',
+    }
+    : { titulo: 'Esa plantilla no existe', texto: 'Puede que el enlace esté mal escrito. Buscala en el listado.' };
+}

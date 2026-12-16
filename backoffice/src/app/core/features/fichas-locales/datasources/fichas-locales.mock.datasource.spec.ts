@@ -1,6 +1,7 @@
 import { firstValueFrom } from 'rxjs';
 import { environment } from '@env/environment';
 import { avisarAdopcionDeshabilitada } from '@core/mocks/fichas-activas.mock';
+import { registrarAdopciones } from '@core/mocks/vigencias.mock';
 import { FichasLocalesMockDataSource } from './fichas-locales.mock.datasource';
 import { FichaLocalFormValue } from '../models/ficha-local.vm';
 
@@ -28,7 +29,20 @@ describe('FichasLocalesMockDataSource', () => {
   let ds: FichasLocalesMockDataSource;
 
   beforeEach(() => {
+    registrarAdopciones([]);
     ds = new FichasLocalesMockDataSource();
+  });
+  afterEach(() => registrarAdopciones([]));
+
+  it('con la adopción vencida no se crea ni se edita (4073) ni se publica (4077); rechazar sí se puede', async () => {
+    const ayer = new Date(Date.now() - 86_400_000);
+    registrarAdopciones([{ id: 'op-1', asignacionId: 'asig-1', habilitada: true, desde: new Date(2020, 0, 1), hasta: ayer }]);
+
+    expect(await codigoDeError(firstValueFrom(ds.create(FORM)))).toBe(4073);
+    expect(await codigoDeError(firstValueFrom(ds.update('fl-3', FORM)))).toBe(4073);
+    expect(await codigoDeError(firstValueFrom(ds.transicion('fl-2', 'publish')))).toBe(4077);
+    expect((await firstValueFrom(ds.getById('fl-2'))).estado).toBe('EN_REVISION');
+    expect((await firstValueFrom(ds.rechazar('fl-2', 'Faltan datos'))).estado).toBe('RECHAZADO');
   });
 
   it('el alta queda en BORRADOR, versión 1, con el contenido completo', async () => {

@@ -1,6 +1,6 @@
 import { EMPTY } from 'rxjs';
 import { EstadoFicha, FichaLocalVM } from '@features/fichas-locales';
-import { ACCIONES_UI, avisoDeDesactivada, ayudaDeEstado, confirmAccion, confirmDesactivar, confirmDespublicarInactiva } from './ficha-textos';
+import { ACCIONES_UI, avisoDeDesactivada, ayudaDeEstado, confirmAccion, confirmDesactivar, confirmDespublicarInactiva, motivoDeBloqueo } from './ficha-textos';
 
 const ficha = (cambios: Partial<FichaLocalVM> = {}): FichaLocalVM => ({
   id: 'f-1', slug: 's', estado: 'BORRADOR', activa: true, version: 1,
@@ -10,6 +10,24 @@ const ficha = (cambios: Partial<FichaLocalVM> = {}): FichaLocalVM => ({
 });
 
 describe('textos de la ficha', () => {
+  it('publicar se bloquea, con el motivo, si el trámite no está vigente; las demás acciones no', () => {
+    const enRevision = { estado: 'EN_REVISION' as EstadoFicha };
+    const motivos = { deshabilitada: 'está deshabilitado', programada: 'todavía no empezó a regir', vencida: 'ya venció' } as const;
+    for (const [adopcionNoVigente, texto] of Object.entries(motivos)) {
+      const f = ficha({ ...enRevision, adopcionNoVigente: adopcionNoVigente as keyof typeof motivos });
+      const esperado = `No se puede publicar porque el trámite del organismo ${texto}.`;
+      expect(motivoDeBloqueo(f, 'publicar')).toBe(esperado);
+      expect(motivoDeBloqueo(f, 'enviar-y-publicar')).toBe(esperado);
+      expect(motivoDeBloqueo(f, 'rechazar')).toBeNull();
+      expect(motivoDeBloqueo(f, 'enviar-a-revision')).toBeNull();
+      expect(motivoDeBloqueo(f, 'despublicar')).toBeNull();
+      expect(ayudaDeEstado(f)).toContain(esperado);
+    }
+    // Vigente, o sin poder saberlo: decide el backend.
+    expect(motivoDeBloqueo(ficha({ ...enRevision, adopcionNoVigente: null }), 'publicar')).toBeNull();
+    expect(motivoDeBloqueo(ficha(enRevision), 'publicar')).toBeNull();
+  });
+
   it('no existe "Republicar"', () => {
     expect(Object.values(ACCIONES_UI).map((a) => a.label)).not.toContain('Republicar');
   });

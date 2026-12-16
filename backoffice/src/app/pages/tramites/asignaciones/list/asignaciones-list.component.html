@@ -1,0 +1,114 @@
+<ng-template appPageActions>
+  <!-- Sin `READ_ORGANISM` (ADMIN_BACKOFFICE) queda a la vista, no disponible y con el motivo; se habilita solo con el permiso.
+       Son dos nodos porque `appAtajo` y `appUnavailable` no pueden ir juntos (cada uno trae su tooltip), y cuál va depende
+       solo de los permisos de la sesión: no se alternan mientras la persona usa la pantalla. -->
+  @if (asignarBloqueado$ | async; as motivo) {
+    <button type="button" mat-raised-button color="primary" [appUnavailable]="motivo" *appHasPermission="asignarAccess">
+      <i class="ph ph-plus" aria-hidden="true"></i> Asignar plantilla
+    </button>
+  } @else {
+    <button appAtajo="n" type="button" mat-raised-button color="primary" (click)="onCreate()" *appHasPermission="asignarAccess">
+      <i class="ph ph-plus" aria-hidden="true"></i> Asignar plantilla
+    </button>
+  }
+</ng-template>
+
+@if (lista.vista$ | async; as vista) {
+<div class="list-toolbar list-toolbar--stacked">
+  <div class="list-toolbar__row">
+    <app-list-search [atajoFoco]="true"
+      [control]="lista.searchCtrl"
+      placeholder="Buscar por plantilla u organismo…"
+      ariaLabel="Buscar asignaciones por plantilla o por organismo">
+    </app-list-search>
+
+    <mat-form-field appearance="outline" class="asiglist-select" subscriptSizing="dynamic">
+      <mat-select [formControl]="estadoCtrl" aria-label="Filtrar por estado">
+        <mat-option value="">Todos los estados</mat-option>
+        @for (op of estados; track op.valor) {
+          <!-- Con alcance de organismo solo hay vigentes: pendientes o adoptadas. -->
+          @if (!vista.filtros.soloDelOrganismo || op.valor === 'pendiente' || op.valor === 'adoptada') {
+            <mat-option [value]="op.valor">{{ op.etiqueta }}</mat-option>
+          }
+        }
+      </mat-select>
+    </mat-form-field>
+
+    @if (vista.filtros.organismos.length > 1) {
+      <mat-form-field appearance="outline" class="asiglist-select" subscriptSizing="dynamic">
+        <mat-select [formControl]="organismoCtrl" aria-label="Filtrar por organismo">
+          <mat-option value="">Todos los organismos</mat-option>
+          @for (op of vista.filtros.organismos; track op.id) {
+            <mat-option [value]="op.id">{{ op.nombre }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+
+    <span class="list-toolbar__count" aria-live="polite">{{ vista.total }} asignaciones</span>
+  </div>
+</div>
+
+@if (vista.filtrosActivos.length) {
+  <app-active-filters
+    [filtros]="vista.filtrosActivos"
+    (quitar)="lista.quitar($event)"
+    (limpiar)="lista.limpiar()">
+  </app-active-filters>
+}
+
+<app-shared-table
+    [data]="vista.rows"
+    [columns]="columns"
+    [loading]="vista.cargando"
+    [error]="vista.error"
+    errorTitle="No pudimos cargar las asignaciones"
+    errorMessage="Revisá tu conexión e intentá de nuevo. Si sigue, avisá a Soporte."
+    (retry)="lista.cargar()"
+    [sortable]="true"
+    (sortChange)="lista.ordenar($event)"
+    [paginated]="true"
+    [totalItems]="vista.total"
+    [pageIndex]="vista.pageIndex"
+    [pageSize]="vista.pageSize"
+    (pageChange)="lista.paginar($event)"
+    [emptyTitle]="vista.emptyTitle"
+    [emptyMessage]="vista.emptyMessage"
+    [emptyActionPermission]="vista.hayFiltros ? '' : asignarAccess"
+    [emptyActionLabel]="vista.emptyActionLabel"
+    [emptyActionIcon]="vista.hayFiltros ? 'x' : 'plus'"
+    (emptyAction)="onEmptyAction()"
+    emptyIcon="handshake">
+
+    <ng-template appTableCell="plantilla" let-row>
+      <div class="cell-name asiglist-celda">
+        <span class="cell-name__principal" [class.asiglist-faltante]="!row.plantillaTitulo">{{ row.plantillaTitulo ?? noDisponible }}</span>
+        <!-- En teléfono solo queda esta columna y la de acciones: acá no se pierde ningún dato. -->
+        <span class="cell-name__meta">{{ row.organismoNombre ?? 'Organismo no disponible' }}</span>
+        <span class="cell-name__meta"><app-rango-vigencia [desde]="row.vigenteDesde" [hasta]="row.vigenteHasta"></app-rango-vigencia></span>
+        <span class="cell-name__meta"><app-estado-asignacion [estado]="row.estado"></app-estado-asignacion></span>
+      </div>
+    </ng-template>
+
+    <ng-template appTableCell="organismo" let-row>
+      <span [class.asiglist-faltante]="!row.organismoNombre">{{ row.organismoNombre ?? noDisponible }}</span>
+    </ng-template>
+
+    <ng-template appTableCell="vigencia" let-row>
+      <app-rango-vigencia class="asiglist-vigencia" [desde]="row.vigenteDesde" [hasta]="row.vigenteHasta"></app-rango-vigencia>
+    </ng-template>
+
+    <ng-template appTableCell="estado" let-row>
+      <app-estado-asignacion [estado]="row.estado"></app-estado-asignacion>
+    </ng-template>
+
+    <ng-template appTableCell="acciones" let-row>
+      <app-row-actions
+          [primary]="accionPrincipal(row)"
+          [actions]="accionesDe(row)"
+          [busy]="vista.ocupadaId === row.id">
+      </app-row-actions>
+    </ng-template>
+
+</app-shared-table>
+}
